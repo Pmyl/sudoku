@@ -1,4 +1,4 @@
-use std::num::NonZero;
+use std::{collections::HashSet, num::NonZero};
 
 use crate::{
     exact_cover_matrix::{RuleSet, SudokuRuleSet, exact_cover_matrix},
@@ -99,29 +99,109 @@ impl Sudoku for SudokuXNaive {
     }
 }
 
-fn solve<S>(matrix: &Vec<RuleSet<S>>) -> Option<Vec<&S>> {
-    if matrix.len() == 0 {
-        return Some(vec![]);
-    }
-
+fn order_columns_with_the_least_ones<Key>(matrix: &Vec<RuleSet<Key>>) -> Vec<(usize, usize)> {
     let columns_count = matrix[0].rules.len();
-
+    let mut results = vec![];
     for col_i in 0..columns_count {
-        let mut has_one = false;
+        let mut ones_count = 0;
         for rule_set in matrix {
             let row = &rule_set.rules;
             if row[col_i] == true {
-                has_one = true;
-                break;
+                ones_count += 1;
             }
         }
 
-        if has_one == false {
-            return None;
+        results.push((col_i, ones_count));
+    }
+
+    results.sort_by_key(|f| f.1);
+    results
+}
+
+fn choose_rows_with_one<Key>(matrix: &Vec<RuleSet<Key>>, col_i: usize) -> Vec<usize> {
+    matrix
+        .iter()
+        .enumerate()
+        .filter(|(i, f)| f.rules[col_i] == true)
+        .map(|f| f.0)
+        .collect()
+}
+
+fn clear_matrix<Key: Clone>(
+    matrix: &Vec<RuleSet<Key>>,
+    true_columns_in_row: Vec<usize>,
+    row_with_ones: HashSet<usize>,
+) -> Vec<RuleSet<Key>> {
+    let mut new_matrix = vec![];
+
+    for (row_index, rule_set) in matrix.iter().enumerate() {
+        if !row_with_ones.contains(&row_index) {
+            let new_rule_set = rule_set
+                .rules
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| !true_columns_in_row.contains(i))
+                .map(|f| *f.1)
+                .collect::<Vec<_>>();
+
+            new_matrix.push(RuleSet {
+                key: rule_set.key.clone(),
+                rules: new_rule_set,
+            });
         }
     }
 
-    Some(matrix.iter().map(|f| &f.key).collect())
+    new_matrix
+}
+
+fn solve<Key: Clone>(
+    matrix: &Vec<RuleSet<Key>>,
+    mut partial_solution: Vec<Key>,
+) -> Option<Vec<Key>> {
+    if matrix.len() == 0 {
+        return Some(partial_solution);
+    }
+
+    let ordered_columns = order_columns_with_the_least_ones(matrix);
+
+    if ordered_columns[0].1 == 0 {
+        return None;
+    }
+
+    for (col_i, _) in ordered_columns {
+        for row_i in choose_rows_with_one(matrix, col_i) {
+            let mut new_partial_solution = partial_solution.clone();
+            new_partial_solution.push(matrix[row_i].key.clone());
+
+            let true_columns_in_row = matrix[row_i]
+                .rules
+                .iter()
+                .enumerate()
+                .filter(|(_, x)| **x == true)
+                .map(|s| s.0)
+                .collect::<Vec<_>>();
+
+            let mut row_with_ones: HashSet<usize> = HashSet::new();
+            for j in &true_columns_in_row {
+                row_with_ones.extend(
+                    &matrix
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, p)| p.rules[*j] == true)
+                        .map(|f| f.0)
+                        .collect::<HashSet<usize>>(),
+                );
+            }
+
+            let new_matrix = clear_matrix(matrix, true_columns_in_row, row_with_ones);
+
+            if let Some(re) = solve(&new_matrix, new_partial_solution) {
+                return Some(re);
+            }
+        }
+    }
+
+    None
 }
 
 #[cfg(test)]
@@ -180,7 +260,7 @@ mod tests {
 
     fn no_columns() {
         let data = vec![];
-        let result = solve::<()>(&data);
+        let result = solve::<()>(&data, vec![]);
 
         assert!(result.unwrap().is_empty());
     }
@@ -197,7 +277,7 @@ mod tests {
                 rules: vec![true, true, true, false],
             },
         ];
-        let result = solve(&data);
+        let result = solve(&data, vec![]);
 
         assert_eq!(result, None);
     }
@@ -208,9 +288,9 @@ mod tests {
             key: 1,
             rules: vec![true, true, true, true],
         }];
-        let result = solve(&data);
+        let result = solve(&data, vec![]);
 
-        assert_eq!(result, Some(vec![&1]));
+        assert_eq!(result, Some(vec![1]));
     }
 
     #[test]
@@ -225,9 +305,9 @@ mod tests {
                 rules: vec![false, true, false, true],
             },
         ];
-        let result = solve(&data);
+        let result = solve(&data, vec![]);
 
-        assert_eq!(result, Some(vec![&1, &2]));
+        assert_eq!(result, Some(vec![1, 2]));
     }
 
     #[test]
@@ -246,8 +326,47 @@ mod tests {
                 rules: vec![false, true, false, true],
             },
         ];
-        let result = solve(&data);
+        let result = solve(&data, vec![]).map(|mut x| {
+            x.sort();
+            x
+        });
 
-        assert_eq!(result, Some(vec![&1, &3]));
+        assert_eq!(result, Some(vec![1, 3]));
+    }
+
+    #[test]
+    fn wikipedia_example() {
+        let data = vec![
+            RuleSet {
+                key: 'A',
+                rules: vec![true, false, false, true, false, false, true],
+            },
+            RuleSet {
+                key: 'B',
+                rules: vec![true, false, false, true, false, false, false],
+            },
+            RuleSet {
+                key: 'C',
+                rules: vec![false, false, false, true, true, false, true],
+            },
+            RuleSet {
+                key: 'D',
+                rules: vec![false, false, true, false, true, true, false],
+            },
+            RuleSet {
+                key: 'E',
+                rules: vec![false, true, true, false, false, true, true],
+            },
+            RuleSet {
+                key: 'F',
+                rules: vec![false, true, false, false, false, false, true],
+            },
+        ];
+        let result = solve(&data, vec![]).map(|mut x| {
+            x.sort();
+            x
+        });
+
+        assert_eq!(result, Some(vec!['B', 'D', 'F']));
     }
 }
