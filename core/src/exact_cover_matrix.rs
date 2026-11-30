@@ -2,14 +2,21 @@ use std::num::NonZero;
 
 use crate::exact_cover_matrix_str::STR_REPR;
 
-pub struct RuleSet {
+pub struct SudokuRuleSetKey {
     pub row: u8,
     pub col: u8,
     pub value: NonZero<u8>,
+}
+
+pub type SudokuRuleSet = RuleSet<SudokuRuleSetKey>;
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct RuleSet<S> {
+    pub key: S,
     pub rules: Vec<bool>, // 81+81+81+81 rules
 }
 
-pub fn exact_cover_matrix() -> Vec<RuleSet> {
+pub fn exact_cover_matrix() -> Vec<SudokuRuleSet> {
     STR_REPR
         .lines()
         .map(|line| {
@@ -24,10 +31,12 @@ pub fn exact_cover_matrix() -> Vec<RuleSet> {
 
             bytes.next().unwrap(); // character ' '
 
-            return RuleSet {
-                row: r,
-                col: c,
-                value: NonZero::new(v).unwrap(),
+            return SudokuRuleSet {
+                key: SudokuRuleSetKey {
+                    row: r,
+                    col: c,
+                    value: NonZero::new(v).unwrap(),
+                },
                 rules: bytes
                     .filter(|x| x != &b'|')
                     .map(|b| b != b' ')
@@ -53,9 +62,9 @@ mod tests {
                 rule_set.rules.len(),
                 324,
                 "rule set :col {} row {} value {}",
-                rule_set.col,
-                rule_set.row,
-                rule_set.value
+                rule_set.key.col,
+                rule_set.key.row,
+                rule_set.key.value
             )
         }
     }
