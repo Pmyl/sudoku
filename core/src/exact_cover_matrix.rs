@@ -2,6 +2,7 @@ use std::num::NonZero;
 
 use crate::exact_cover_matrix_str::STR_REPR;
 
+#[derive(Clone)]
 pub struct SudokuRuleSetKey {
     pub row: u8,
     pub col: u8,

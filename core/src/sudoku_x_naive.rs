@@ -1,7 +1,7 @@
 use std::{collections::HashSet, num::NonZero};
 
 use crate::{
-    exact_cover_matrix::{RuleSet, SudokuRuleSet, exact_cover_matrix},
+    exact_cover_matrix::{RuleSet, SudokuRuleSet, SudokuRuleSetKey, exact_cover_matrix},
     sudoku::Sudoku,
 };
 
@@ -17,6 +17,7 @@ use crate::{
 
 pub struct SudokuXNaive {
     matrix: Vec<SudokuRuleSet>,
+    solution: Option<Vec<SudokuRuleSetKey>>,
 }
 
 impl SudokuXNaive {
@@ -37,7 +38,10 @@ impl SudokuXNaive {
             });
         }
 
-        SudokuXNaive { matrix }
+        SudokuXNaive {
+            matrix,
+            solution: None,
+        }
     }
 }
 
@@ -91,7 +95,8 @@ impl Sudoku for SudokuXNaive {
     }
 
     fn solve(&mut self) -> Option<()> {
-        todo!()
+        self.solution = solve(&self.matrix, vec![]);
+        return self.solution.as_ref().map(|_| ());
     }
 
     fn next(&mut self) -> Option<bool> {
@@ -154,10 +159,7 @@ fn clear_matrix<Key: Clone>(
     new_matrix
 }
 
-fn solve<Key: Clone>(
-    matrix: &Vec<RuleSet<Key>>,
-    mut partial_solution: Vec<Key>,
-) -> Option<Vec<Key>> {
+fn solve<Key: Clone>(matrix: &Vec<RuleSet<Key>>, partial_solution: Vec<Key>) -> Option<Vec<Key>> {
     if matrix.len() == 0 {
         return Some(partial_solution);
     }
@@ -206,7 +208,7 @@ fn solve<Key: Clone>(
 
 #[cfg(test)]
 mod tests {
-    use data::ToNonZero;
+    use data::{SUDOKU_EXAMPLE_1, ToNonZero, norwig2};
 
     use super::*;
 
@@ -368,5 +370,21 @@ mod tests {
         });
 
         assert_eq!(result, Some(vec!['B', 'D', 'F']));
+    }
+
+    #[test]
+    fn try_one_sudoku() {
+        let mut exact_cover = SudokuXNaive::new(norwig2()[7]);
+        let result = exact_cover.solve();
+        assert_eq!(result, Some(()));
+        let mut cells = [0; 81];
+
+        for key in exact_cover.solution.unwrap() {
+            cells[(key.col - 1) as usize + (key.row - 1) as usize * 9] = key.value.get()
+        }
+
+        for row in cells.chunks_exact(9) {
+            println!("{:?}", row)
+        }
     }
 }
