@@ -28,8 +28,8 @@ impl SudokuXNaive {
             .enumerate()
             .filter_map(|(i, c)| c.map(|c| (i, c)))
         {
-            let row = (i / 9) as u8;
-            let col = (i % 9) as u8;
+            let row = (i / 9) as u8 + 1;
+            let col = (i % 9) as u8 + 1;
 
             // Remove rules that match r and c but not v
             matrix.retain(|rule_set| {
@@ -96,5 +96,58 @@ impl Sudoku for SudokuXNaive {
 
     fn next(&mut self) -> Option<bool> {
         todo!()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use data::ToNonZero;
+
+    use super::*;
+
+    #[test]
+    fn remove_existing_rule_set() {
+        #[rustfmt::skip]
+        let data: [u8; 81] = [
+            0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 1, 0, 2, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0,
+        ];
+        let sudoku = SudokuXNaive::new(data.to_non_zero());
+
+        let results = sudoku
+            .matrix
+            .iter()
+            .filter(|f| (f.col == 3 && f.row == 3) || (f.col == 5 && f.row == 3))
+            .collect::<Vec<_>>();
+
+        assert_eq!(results.len(), 2)
+    }
+
+    #[test]
+    fn check_length_matrix_removing_2_cells() {
+        #[rustfmt::skip]
+        let data: [u8; 81] = [
+            0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 1, 0, 2, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0,
+        ];
+        let sudoku = SudokuXNaive::new(data.to_non_zero());
+
+        let results = sudoku.matrix.iter().len();
+
+        assert_eq!(results, 729 - 16)
     }
 }
