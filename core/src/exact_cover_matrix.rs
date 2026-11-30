@@ -69,4 +69,28 @@ mod tests {
             )
         }
     }
+
+    #[test]
+    fn first_rule_set_rules() {
+        let exact_cover_matrix = exact_cover_matrix();
+        let first = &exact_cover_matrix[0];
+        assert_eq!(first.rules[81 * 0], true);
+        assert_eq!(first.rules[81 * 0 + 1], false);
+        assert_eq!(first.rules[81 * 1], true);
+        assert_eq!(first.rules[81 * 1 + 1], false);
+        assert_eq!(first.rules[81 * 2], true);
+        assert_eq!(first.rules[81 * 2 + 1], false);
+        assert_eq!(first.rules[81 * 3], true);
+        assert_eq!(first.rules[81 * 3 + 1], false);
+
+        let tenth = &exact_cover_matrix[9];
+        assert_eq!(tenth.rules[1], true);
+        assert_eq!(tenth.rules[2], false);
+        assert_eq!(tenth.rules[81], true);
+        assert_eq!(tenth.rules[82], false);
+        assert_eq!(tenth.rules[81 * 2 + 9], true);
+        assert_eq!(tenth.rules[81 * 2 + 10], false);
+        assert_eq!(tenth.rules[81 * 3], true);
+        assert_eq!(tenth.rules[81 * 3 + 1], false);
+    }
 }

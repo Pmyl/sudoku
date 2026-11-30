@@ -127,7 +127,7 @@ fn choose_rows_with_one<Key>(matrix: &Vec<RuleSet<Key>>, col_i: usize) -> Vec<us
     matrix
         .iter()
         .enumerate()
-        .filter(|(i, f)| f.rules[col_i] == true)
+        .filter(|(_, f)| f.rules[col_i] == true)
         .map(|f| f.0)
         .collect()
 }
@@ -208,7 +208,7 @@ fn solve<Key: Clone>(matrix: &Vec<RuleSet<Key>>, partial_solution: Vec<Key>) -> 
 
 #[cfg(test)]
 mod tests {
-    use data::{SUDOKU_EXAMPLE_1, ToNonZero, norwig2};
+    use data::{ToNonZero, norwig2};
 
     use super::*;
 
@@ -379,12 +379,14 @@ mod tests {
         assert_eq!(result, Some(()));
         let mut cells = [0; 81];
 
-        for key in exact_cover.solution.unwrap() {
+        for key in exact_cover.solution.as_ref().unwrap() {
             cells[(key.col - 1) as usize + (key.row - 1) as usize * 9] = key.value.get()
         }
 
         for row in cells.chunks_exact(9) {
             println!("{:?}", row)
         }
+
+        assert_eq!(exact_cover.solution.as_ref().unwrap().len(), 81);
     }
 }
