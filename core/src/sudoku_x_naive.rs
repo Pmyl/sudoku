@@ -105,6 +105,10 @@ impl Sudoku for SudokuXNaive {
 }
 
 fn order_columns_with_the_least_ones<Key>(matrix: &Vec<RuleSet<Key>>) -> Vec<(usize, usize)> {
+    if matrix.is_empty() {
+        return vec![(0, 0)];
+    }
+
     let columns_count = matrix[0].rules.len();
     let mut results = vec![];
     for col_i in 0..columns_count {
@@ -161,6 +165,18 @@ fn clear_matrix<Key: Clone>(
 
 fn solve<Key: Clone>(matrix: &Vec<RuleSet<Key>>, partial_solution: Vec<Key>) -> Option<Vec<Key>> {
     if matrix.len() == 0 {
+        return Some(vec![]);
+    }
+
+    solve_rec(matrix, matrix[0].rules.len(), partial_solution)
+}
+
+fn solve_rec<Key: Clone>(
+    matrix: &Vec<RuleSet<Key>>,
+    columns_count: usize,
+    partial_solution: Vec<Key>,
+) -> Option<Vec<Key>> {
+    if columns_count == 0 {
         return Some(partial_solution);
     }
 
@@ -195,9 +211,10 @@ fn solve<Key: Clone>(matrix: &Vec<RuleSet<Key>>, partial_solution: Vec<Key>) -> 
                 );
             }
 
+            let new_columns_count = columns_count - true_columns_in_row.len();
             let new_matrix = clear_matrix(matrix, true_columns_in_row, row_with_ones);
 
-            if let Some(re) = solve(&new_matrix, new_partial_solution) {
+            if let Some(re) = solve_rec(&new_matrix, new_columns_count, new_partial_solution) {
                 return Some(re);
             }
         }
@@ -208,7 +225,9 @@ fn solve<Key: Clone>(matrix: &Vec<RuleSet<Key>>, partial_solution: Vec<Key>) -> 
 
 #[cfg(test)]
 mod tests {
-    use data::{ToNonZero, norwig2};
+    use data::{SUDOKU_EXAMPLE_1, ToNonZero, norwig2};
+
+    use crate::sudoku_array::SudokuArray;
 
     use super::*;
 
@@ -341,7 +360,7 @@ mod tests {
         let data = vec![
             RuleSet {
                 key: 'A',
-                rules: vec![true, false, false, true, false, false, true],
+                rules: vec![true, false, true, true, false, false, true],
             },
             RuleSet {
                 key: 'B',
@@ -374,7 +393,7 @@ mod tests {
 
     #[test]
     fn try_one_sudoku() {
-        let mut exact_cover = SudokuXNaive::new(norwig2()[7]);
+        let mut exact_cover = SudokuXNaive::new(SUDOKU_EXAMPLE_1.to_non_zero()); // norwig2()[7]
         let result = exact_cover.solve();
         assert_eq!(result, Some(()));
         let mut cells = [0; 81];
@@ -387,6 +406,7 @@ mod tests {
             println!("{:?}", row)
         }
 
+        assert!(SudokuArray::new(cells.to_non_zero()).is_valid());
         assert_eq!(exact_cover.solution.as_ref().unwrap().len(), 81);
     }
 }
