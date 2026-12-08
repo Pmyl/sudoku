@@ -1,4 +1,8 @@
-use std::{collections::HashSet, num::NonZero};
+use std::{
+    collections::{BTreeMap, HashSet},
+    hash::Hash,
+    num::NonZero,
+};
 
 use crate::{
     exact_cover_matrix::{RuleSet, SudokuRuleSet, SudokuRuleSetKey, exact_cover_matrix},
@@ -163,17 +167,28 @@ fn clear_matrix<Key: Clone>(
     new_matrix
 }
 
-fn solve<Key: Clone>(matrix: &Vec<RuleSet<Key>>) -> Option<Vec<Key>> {
+fn solve<Key: Clone + Hash + Eq>(matrix: &Vec<RuleSet<Key>>) -> Option<Vec<Key>> {
     if matrix.len() == 0 {
         return Some(vec![]);
     }
 
-    solve_rec(matrix, matrix[0].rules.len())
+    solve_rec(
+        matrix,
+        matrix[0].rules.len(),
+        BTreeMap::new(),
+        &mut HashSet::new(),
+    )
+    .map(|s| s.into_values().collect())
 }
 
-fn solve_rec<Key: Clone>(matrix: &Vec<RuleSet<Key>>, columns_count: usize) -> Option<Vec<Key>> {
+fn solve_rec<Key: Clone + Hash + Eq>(
+    matrix: &Vec<RuleSet<Key>>,
+    columns_count: usize,
+    partial_solution: BTreeMap<(usize, usize), Key>,
+    non_winning_solutions: &mut HashSet<BTreeMap<(usize, usize), Key>>,
+) -> Option<BTreeMap<(usize, usize), Key>> {
     if columns_count == 0 {
-        return Some(vec![]);
+        return Some(partial_solution);
     }
 
     let ordered_columns = order_columns_with_the_least_ones(matrix);
@@ -184,6 +199,16 @@ fn solve_rec<Key: Clone>(matrix: &Vec<RuleSet<Key>>, columns_count: usize) -> Op
 
     for (col_i, _) in ordered_columns {
         for row_i in choose_rows_with_one(matrix, col_i) {
+            let mut new_partial_solution = partial_solution.clone();
+            new_partial_solution.insert((col_i, row_i), matrix[row_i].key.clone());
+
+            if non_winning_solutions.contains(&new_partial_solution) {
+                println!("non winning solution");
+                continue;
+            } else {
+                non_winning_solutions.insert(new_partial_solution.clone());
+            }
+
             let true_columns_in_row = matrix[row_i]
                 .rules
                 .iter()
@@ -207,8 +232,12 @@ fn solve_rec<Key: Clone>(matrix: &Vec<RuleSet<Key>>, columns_count: usize) -> Op
             let new_columns_count = columns_count - true_columns_in_row.len();
             let new_matrix = clear_matrix(matrix, true_columns_in_row, row_with_ones);
 
-            if let Some(mut re) = solve_rec(&new_matrix, new_columns_count) {
-                re.push(matrix[row_i].key.clone());
+            if let Some(re) = solve_rec(
+                &new_matrix,
+                new_columns_count,
+                new_partial_solution,
+                non_winning_solutions,
+            ) {
                 return Some(re);
             }
         }
@@ -320,8 +349,8 @@ mod tests {
                 rules: vec![false, true, false, true],
             },
         ];
-        let mut result = solve(&data);
-        result.iter_mut().for_each(|s| s.sort());
+        let result = solve(&data);
+
         assert_eq!(result, Some(vec![1, 2]));
     }
 
