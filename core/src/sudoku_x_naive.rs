@@ -95,7 +95,7 @@ impl Sudoku for SudokuXNaive {
     }
 
     fn solve(&mut self) -> Option<()> {
-        self.solution = solve(&self.matrix, vec![]);
+        self.solution = solve(&self.matrix);
         return self.solution.as_ref().map(|_| ());
     }
 
@@ -163,21 +163,17 @@ fn clear_matrix<Key: Clone>(
     new_matrix
 }
 
-fn solve<Key: Clone>(matrix: &Vec<RuleSet<Key>>, partial_solution: Vec<Key>) -> Option<Vec<Key>> {
+fn solve<Key: Clone>(matrix: &Vec<RuleSet<Key>>) -> Option<Vec<Key>> {
     if matrix.len() == 0 {
         return Some(vec![]);
     }
 
-    solve_rec(matrix, matrix[0].rules.len(), partial_solution)
+    solve_rec(matrix, matrix[0].rules.len())
 }
 
-fn solve_rec<Key: Clone>(
-    matrix: &Vec<RuleSet<Key>>,
-    columns_count: usize,
-    partial_solution: Vec<Key>,
-) -> Option<Vec<Key>> {
+fn solve_rec<Key: Clone>(matrix: &Vec<RuleSet<Key>>, columns_count: usize) -> Option<Vec<Key>> {
     if columns_count == 0 {
-        return Some(partial_solution);
+        return Some(vec![]);
     }
 
     let ordered_columns = order_columns_with_the_least_ones(matrix);
@@ -188,9 +184,6 @@ fn solve_rec<Key: Clone>(
 
     for (col_i, _) in ordered_columns {
         for row_i in choose_rows_with_one(matrix, col_i) {
-            let mut new_partial_solution = partial_solution.clone();
-            new_partial_solution.push(matrix[row_i].key.clone());
-
             let true_columns_in_row = matrix[row_i]
                 .rules
                 .iter()
@@ -214,7 +207,8 @@ fn solve_rec<Key: Clone>(
             let new_columns_count = columns_count - true_columns_in_row.len();
             let new_matrix = clear_matrix(matrix, true_columns_in_row, row_with_ones);
 
-            if let Some(re) = solve_rec(&new_matrix, new_columns_count, new_partial_solution) {
+            if let Some(mut re) = solve_rec(&new_matrix, new_columns_count) {
+                re.push(matrix[row_i].key.clone());
                 return Some(re);
             }
         }
@@ -225,7 +219,7 @@ fn solve_rec<Key: Clone>(
 
 #[cfg(test)]
 mod tests {
-    use data::{SUDOKU_EXAMPLE_1, ToNonZero, norwig2};
+    use data::{SUDOKU_EXAMPLE_1, ToNonZero};
 
     use crate::sudoku_array::SudokuArray;
 
@@ -281,7 +275,7 @@ mod tests {
 
     fn no_columns() {
         let data = vec![];
-        let result = solve::<()>(&data, vec![]);
+        let result = solve::<()>(&data);
 
         assert!(result.unwrap().is_empty());
     }
@@ -298,7 +292,7 @@ mod tests {
                 rules: vec![true, true, true, false],
             },
         ];
-        let result = solve(&data, vec![]);
+        let result = solve(&data);
 
         assert_eq!(result, None);
     }
@@ -309,7 +303,7 @@ mod tests {
             key: 1,
             rules: vec![true, true, true, true],
         }];
-        let result = solve(&data, vec![]);
+        let result = solve(&data);
 
         assert_eq!(result, Some(vec![1]));
     }
@@ -326,8 +320,8 @@ mod tests {
                 rules: vec![false, true, false, true],
             },
         ];
-        let result = solve(&data, vec![]);
-
+        let mut result = solve(&data);
+        result.iter_mut().for_each(|s| s.sort());
         assert_eq!(result, Some(vec![1, 2]));
     }
 
@@ -347,7 +341,7 @@ mod tests {
                 rules: vec![false, true, false, true],
             },
         ];
-        let result = solve(&data, vec![]).map(|mut x| {
+        let result = solve(&data).map(|mut x| {
             x.sort();
             x
         });
@@ -383,7 +377,7 @@ mod tests {
                 rules: vec![false, true, false, false, false, false, true],
             },
         ];
-        let result = solve(&data, vec![]).map(|mut x| {
+        let result = solve(&data).map(|mut x| {
             x.sort();
             x
         });
