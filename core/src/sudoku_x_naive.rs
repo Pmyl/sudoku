@@ -1,6 +1,5 @@
 use std::{
-    collections::{BTreeMap, HashSet},
-    hash::Hash,
+    collections::{BTreeSet, HashSet},
     num::NonZero,
 };
 
@@ -99,8 +98,24 @@ impl Sudoku for SudokuXNaive {
     }
 
     fn solve(&mut self) -> Option<()> {
-        self.solution = solve(&self.matrix);
-        return self.solution.as_ref().map(|_| ());
+        let rule_set_matrix = self
+            .matrix
+            .iter()
+            .enumerate()
+            .map(|(i, r)| RuleSet {
+                key: i,
+                rules: r.rules.clone(),
+            })
+            .collect();
+        let solution = solve(&rule_set_matrix);
+        self.solution =
+            solution.map(|v| v.into_iter().map(|i| self.matrix[i].key.clone()).collect());
+
+        if self.solution.is_none() {
+            None
+        } else {
+            Some(())
+        }
     }
 
     fn next(&mut self) -> Option<bool> {
@@ -108,13 +123,13 @@ impl Sudoku for SudokuXNaive {
     }
 }
 
-fn order_columns_with_the_least_ones<Key>(matrix: &Vec<RuleSet<Key>>) -> Vec<(usize, usize)> {
+fn order_columns_with_the_least_ones(matrix: &Vec<RuleSet>) -> Vec<(usize, usize)> {
     if matrix.is_empty() {
         return vec![(0, 0)];
     }
 
     let columns_count = matrix[0].rules.len();
-    let mut results = vec![];
+    let mut results = Vec::with_capacity(columns_count);
     for col_i in 0..columns_count {
         let mut ones_count = 0;
         for rule_set in matrix {
@@ -131,7 +146,7 @@ fn order_columns_with_the_least_ones<Key>(matrix: &Vec<RuleSet<Key>>) -> Vec<(us
     results
 }
 
-fn choose_rows_with_one<Key>(matrix: &Vec<RuleSet<Key>>, col_i: usize) -> Vec<usize> {
+fn choose_rows_with_one(matrix: &Vec<RuleSet>, col_i: usize) -> Vec<usize> {
     matrix
         .iter()
         .enumerate()
@@ -140,12 +155,12 @@ fn choose_rows_with_one<Key>(matrix: &Vec<RuleSet<Key>>, col_i: usize) -> Vec<us
         .collect()
 }
 
-fn clear_matrix<Key: Clone>(
-    matrix: &Vec<RuleSet<Key>>,
+fn clear_matrix(
+    matrix: &Vec<RuleSet>,
     true_columns_in_row: Vec<usize>,
     row_with_ones: HashSet<usize>,
-) -> Vec<RuleSet<Key>> {
-    let mut new_matrix = vec![];
+) -> Vec<RuleSet> {
+    let mut new_matrix = Vec::with_capacity(matrix.len() - row_with_ones.len());
 
     for (row_index, rule_set) in matrix.iter().enumerate() {
         if !row_with_ones.contains(&row_index) {
@@ -167,7 +182,7 @@ fn clear_matrix<Key: Clone>(
     new_matrix
 }
 
-fn solve<Key: Clone + Hash + Eq>(matrix: &Vec<RuleSet<Key>>) -> Option<Vec<Key>> {
+fn solve(matrix: &Vec<RuleSet>) -> Option<Vec<usize>> {
     if matrix.len() == 0 {
         return Some(vec![]);
     }
@@ -175,18 +190,18 @@ fn solve<Key: Clone + Hash + Eq>(matrix: &Vec<RuleSet<Key>>) -> Option<Vec<Key>>
     solve_rec(
         matrix,
         matrix[0].rules.len(),
-        BTreeMap::new(),
+        BTreeSet::new(),
         &mut HashSet::new(),
     )
-    .map(|s| s.into_values().collect())
+    .map(|s| s.into_iter().collect())
 }
 
-fn solve_rec<Key: Clone + Hash + Eq>(
-    matrix: &Vec<RuleSet<Key>>,
+fn solve_rec(
+    matrix: &Vec<RuleSet>,
     columns_count: usize,
-    partial_solution: BTreeMap<(usize, usize), Key>,
-    non_winning_solutions: &mut HashSet<BTreeMap<(usize, usize), Key>>,
-) -> Option<BTreeMap<(usize, usize), Key>> {
+    partial_solution: BTreeSet<usize>,
+    non_winning_solutions: &mut HashSet<BTreeSet<usize>>,
+) -> Option<BTreeSet<usize>> {
     if columns_count == 0 {
         return Some(partial_solution);
     }
@@ -200,10 +215,10 @@ fn solve_rec<Key: Clone + Hash + Eq>(
     for (col_i, _) in ordered_columns {
         for row_i in choose_rows_with_one(matrix, col_i) {
             let mut new_partial_solution = partial_solution.clone();
-            new_partial_solution.insert((col_i, row_i), matrix[row_i].key.clone());
+            new_partial_solution.insert(matrix[row_i].key);
 
             if non_winning_solutions.contains(&new_partial_solution) {
-                println!("non winning solution");
+                // println!("non winning solution");
                 continue;
             } else {
                 non_winning_solutions.insert(new_partial_solution.clone());
@@ -248,7 +263,7 @@ fn solve_rec<Key: Clone + Hash + Eq>(
 
 #[cfg(test)]
 mod tests {
-    use data::{SUDOKU_EXAMPLE_1, ToNonZero};
+    use data::ToNonZero;
 
     use crate::sudoku_array::SudokuArray;
 
@@ -301,10 +316,9 @@ mod tests {
     }
 
     #[test]
-
     fn no_columns() {
         let data = vec![];
-        let result = solve::<()>(&data);
+        let result = solve(&data);
 
         assert!(result.unwrap().is_empty());
     }
@@ -382,27 +396,27 @@ mod tests {
     fn wikipedia_example() {
         let data = vec![
             RuleSet {
-                key: 'A',
+                key: 1,
                 rules: vec![true, false, true, true, false, false, true],
             },
             RuleSet {
-                key: 'B',
+                key: 2,
                 rules: vec![true, false, false, true, false, false, false],
             },
             RuleSet {
-                key: 'C',
+                key: 3,
                 rules: vec![false, false, false, true, true, false, true],
             },
             RuleSet {
-                key: 'D',
+                key: 4,
                 rules: vec![false, false, true, false, true, true, false],
             },
             RuleSet {
-                key: 'E',
+                key: 5,
                 rules: vec![false, true, true, false, false, true, true],
             },
             RuleSet {
-                key: 'F',
+                key: 6,
                 rules: vec![false, true, false, false, false, false, true],
             },
         ];
@@ -411,12 +425,12 @@ mod tests {
             x
         });
 
-        assert_eq!(result, Some(vec!['B', 'D', 'F']));
+        assert_eq!(result, Some(vec![2, 4, 6]));
     }
 
     #[test]
     fn try_one_sudoku() {
-        let mut exact_cover = SudokuXNaive::new(SUDOKU_EXAMPLE_1.to_non_zero()); // norwig2()[7]
+        let mut exact_cover = SudokuXNaive::new(data::norwig2()[7]); // data::SUDOKU_EXAMPLE_1
         let result = exact_cover.solve();
         assert_eq!(result, Some(()));
         let mut cells = [0; 81];

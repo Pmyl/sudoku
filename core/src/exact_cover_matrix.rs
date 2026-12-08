@@ -2,18 +2,22 @@ use std::num::NonZero;
 
 use crate::exact_cover_matrix_str::STR_REPR;
 
-#[derive(Clone, Hash, PartialEq, Eq)]
+#[derive(Debug, Clone, Hash, PartialEq, Eq)]
 pub struct SudokuRuleSetKey {
     pub row: u8,
     pub col: u8,
     pub value: NonZero<u8>,
 }
 
-pub type SudokuRuleSet = RuleSet<SudokuRuleSetKey>;
+#[derive(Debug, PartialEq, Eq)]
+pub struct SudokuRuleSet {
+    pub key: SudokuRuleSetKey,
+    pub rules: Vec<bool>, // 81+81+81+81 rules
+}
 
 #[derive(Debug, PartialEq, Eq)]
-pub struct RuleSet<S> {
-    pub key: S,
+pub struct RuleSet {
+    pub key: usize,
     pub rules: Vec<bool>, // 81+81+81+81 rules
 }
 
