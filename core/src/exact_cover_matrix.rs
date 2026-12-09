@@ -15,7 +15,7 @@ pub struct SudokuRuleSet {
     pub rules: Vec<bool>, // 81+81+81+81 rules
 }
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RuleSet {
     pub key: usize,
     pub rules: Vec<bool>, // 81+81+81+81 rules

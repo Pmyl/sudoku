@@ -21,17 +21,25 @@ use crate::{
 pub struct SudokuXNaive {
     matrix: Vec<SudokuRuleSet>,
     solution: Option<Vec<SudokuRuleSetKey>>,
+    stack: IterStack,
+    steps: usize,
+    clues_count: usize,
+    cells: [Option<NonZero<u8>>; 81],
+    original_cells: [Option<NonZero<u8>>; 81],
 }
 
 impl SudokuXNaive {
     pub fn new(cells: [Option<NonZero<u8>>; 81]) -> SudokuXNaive {
         let mut matrix = exact_cover_matrix();
+        let mut clues_count = 0;
 
         for (i, cell) in cells
             .into_iter()
             .enumerate()
             .filter_map(|(i, c)| c.map(|c| (i, c)))
         {
+            clues_count += 1;
+
             let row = (i / 9) as u8 + 1;
             let col = (i % 9) as u8 + 1;
 
@@ -41,64 +49,54 @@ impl SudokuXNaive {
             });
         }
 
-        SudokuXNaive {
+        let mut sudoku = SudokuXNaive {
+            original_cells: cells.clone(),
+            cells,
             matrix,
+            stack: vec![],
             solution: None,
+            steps: 0,
+            clues_count,
+        };
+        sudoku.reset();
+        sudoku
+    }
+
+    fn do_step(&mut self, amount: usize) -> Option<bool> {
+        self.steps += amount;
+        let iter_result = solve_iter(&mut self.stack, amount);
+        match iter_result {
+            IterResult::Complete(solution) => {
+                self.solution =
+                    solution.map(|v| v.into_iter().map(|i| self.matrix[i].key.clone()).collect());
+
+                if let Some(solution) = &self.solution {
+                    for key in solution {
+                        self.cells[(key.col - 1) as usize + (key.row - 1) as usize * 9] =
+                            Some(NonZero::new(key.value.get()).unwrap());
+                    }
+                    Some(true)
+                } else {
+                    Some(false)
+                }
+            }
+            IterResult::Incomplete => {
+                self.cells = self.original_cells.clone();
+                if let Some((_, _, partial_solution)) = self.stack.last() {
+                    for key in partial_solution.iter().map(|i| &self.matrix[*i].key) {
+                        self.cells[(key.col - 1) as usize + (key.row - 1) as usize * 9] =
+                            Some(NonZero::new(key.value.get()).unwrap());
+                    }
+                }
+                None
+            }
         }
     }
 }
 
 impl Sudoku for SudokuXNaive {
     fn reset(&mut self) {
-        todo!()
-    }
-
-    fn index(&self) -> Option<usize> {
-        todo!()
-    }
-
-    fn clues_count(&self) -> usize {
-        todo!()
-    }
-
-    fn is_complete_and_valid(&self) -> bool {
-        todo!()
-    }
-
-    fn cell(&self, _x: usize, _y: usize) -> &Option<NonZero<u8>> {
-        &None
-    }
-
-    fn step_count(&self) -> usize {
-        todo!()
-    }
-
-    fn is_valid(&self) -> bool {
-        todo!()
-    }
-
-    fn backtracking_count(&self) -> usize {
-        todo!()
-    }
-
-    fn invalid_attempts(&self) -> usize {
-        todo!()
-    }
-
-    fn visited_cells_heatmap(&self) -> &[usize; 81] {
-        todo!()
-    }
-
-    fn invalid_attempts_heatmap(&self) -> &[usize; 81] {
-        todo!()
-    }
-
-    fn backtracked_heatmap(&self) -> &[usize; 81] {
-        todo!()
-    }
-
-    fn solve(&mut self) -> Option<()> {
-        let rule_set_matrix = self
+        let rule_set_matrix: Vec<RuleSet> = self
             .matrix
             .iter()
             .enumerate()
@@ -107,19 +105,91 @@ impl Sudoku for SudokuXNaive {
                 rules: r.rules.clone(),
             })
             .collect();
-        let solution = solve(&rule_set_matrix);
-        self.solution =
-            solution.map(|v| v.into_iter().map(|i| self.matrix[i].key.clone()).collect());
 
-        if self.solution.is_none() {
-            None
-        } else {
-            Some(())
+        self.stack = vec![(
+            rule_set_matrix.clone(),
+            rule_set_matrix[0].rules.len(),
+            BTreeSet::new(),
+        )];
+        self.steps = 0;
+        self.solution = None;
+        self.cells = self.original_cells.clone();
+    }
+
+    fn index(&self) -> Option<usize> {
+        None
+    }
+
+    fn clues_count(&self) -> usize {
+        self.clues_count
+    }
+
+    fn is_complete_and_valid(&self) -> bool {
+        self.solution.is_some()
+    }
+
+    fn cell(&self, x: usize, y: usize) -> &Option<NonZero<u8>> {
+        &self.cells[x + y * 9]
+    }
+
+    fn step_count(&self) -> usize {
+        self.steps
+    }
+
+    fn is_valid(&self) -> bool {
+        self.solution.is_some()
+    }
+
+    fn backtracking_count(&self) -> usize {
+        0
+    }
+
+    fn invalid_attempts(&self) -> usize {
+        0
+    }
+
+    fn visited_cells_heatmap(&self) -> &[usize; 81] {
+        &[0; 81]
+    }
+
+    fn invalid_attempts_heatmap(&self) -> &[usize; 81] {
+        &[0; 81]
+    }
+
+    fn backtracked_heatmap(&self) -> &[usize; 81] {
+        &[0; 81]
+    }
+
+    fn solve(&mut self) -> Option<()> {
+        loop {
+            match self.do_step(1000000000) {
+                Some(true) => return Some(()),
+                Some(false) => return None,
+                None => (),
+            };
         }
+        // let rule_set_matrix: Vec<RuleSet> = self
+        //     .matrix
+        //     .iter()
+        //     .enumerate()
+        //     .map(|(i, r)| RuleSet {
+        //         key: i,
+        //         rules: r.rules.clone(),
+        //     })
+        //     .collect();
+        // let solution = solve_with_recursion(&rule_set_matrix);
+        // self.solution =
+        //     solution.map(|v| v.into_iter().map(|i| self.matrix[i].key.clone()).collect());
+
+        // if self.solution.is_none() {
+        //     None
+        // } else {
+        //     Some(())
+        // }
     }
 
     fn next(&mut self) -> Option<bool> {
-        todo!()
+        self.do_step(1)
     }
 }
 
@@ -182,7 +252,7 @@ fn clear_matrix(
     new_matrix
 }
 
-fn solve(matrix: &Vec<RuleSet>) -> Option<Vec<usize>> {
+fn solve_with_recursion(matrix: &Vec<RuleSet>) -> Option<Vec<usize>> {
     if matrix.len() == 0 {
         return Some(vec![]);
     }
@@ -194,6 +264,70 @@ fn solve(matrix: &Vec<RuleSet>) -> Option<Vec<usize>> {
         &mut HashSet::new(),
     )
     .map(|s| s.into_iter().collect())
+}
+
+enum IterResult {
+    Complete(Option<BTreeSet<usize>>),
+    Incomplete,
+}
+
+type IterStack = Vec<(Vec<RuleSet>, usize, BTreeSet<usize>)>;
+
+fn solve_iter(stack: &mut IterStack, mut steps: usize) -> IterResult {
+    while let Some((matrix, columns_count, partial_solution)) = stack.pop() {
+        if steps == 0 {
+            return IterResult::Incomplete;
+        }
+        steps -= 1;
+
+        if columns_count == 0 {
+            return IterResult::Complete(Some(partial_solution));
+        }
+
+        let ordered_columns = order_columns_with_the_least_ones(&matrix);
+
+        if ordered_columns[0].1 == 0 {
+            continue;
+        }
+
+        let mut extra_stack = vec![];
+
+        for (col_i, _) in ordered_columns {
+            for row_i in choose_rows_with_one(&matrix, col_i) {
+                let mut new_partial_solution = partial_solution.clone();
+                new_partial_solution.insert(matrix[row_i].key);
+
+                let true_columns_in_row = matrix[row_i]
+                    .rules
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, x)| **x == true)
+                    .map(|s| s.0)
+                    .collect::<Vec<_>>();
+
+                let mut row_with_ones: HashSet<usize> = HashSet::new();
+                for j in &true_columns_in_row {
+                    row_with_ones.extend(
+                        &matrix
+                            .iter()
+                            .enumerate()
+                            .filter(|(_, p)| p.rules[*j] == true)
+                            .map(|f| f.0)
+                            .collect::<HashSet<usize>>(),
+                    );
+                }
+
+                let new_columns_count = columns_count - true_columns_in_row.len();
+                let new_matrix = clear_matrix(&matrix, true_columns_in_row, row_with_ones);
+
+                extra_stack.push((new_matrix, new_columns_count, new_partial_solution));
+            }
+        }
+
+        stack.extend(extra_stack.into_iter().rev().collect::<Vec<_>>());
+    }
+
+    IterResult::Complete(None)
 }
 
 fn solve_rec(
@@ -221,7 +355,7 @@ fn solve_rec(
                 // println!("non winning solution");
                 continue;
             } else {
-                non_winning_solutions.insert(new_partial_solution.clone());
+                // non_winning_solutions.insert(new_partial_solution.clone());
             }
 
             let true_columns_in_row = matrix[row_i]
@@ -318,7 +452,7 @@ mod tests {
     #[test]
     fn no_columns() {
         let data = vec![];
-        let result = solve(&data);
+        let result = solve_with_recursion(&data);
 
         assert!(result.unwrap().is_empty());
     }
@@ -335,7 +469,7 @@ mod tests {
                 rules: vec![true, true, true, false],
             },
         ];
-        let result = solve(&data);
+        let result = solve_with_recursion(&data);
 
         assert_eq!(result, None);
     }
@@ -346,7 +480,7 @@ mod tests {
             key: 1,
             rules: vec![true, true, true, true],
         }];
-        let result = solve(&data);
+        let result = solve_with_recursion(&data);
 
         assert_eq!(result, Some(vec![1]));
     }
@@ -363,7 +497,7 @@ mod tests {
                 rules: vec![false, true, false, true],
             },
         ];
-        let result = solve(&data);
+        let result = solve_with_recursion(&data);
 
         assert_eq!(result, Some(vec![1, 2]));
     }
@@ -384,7 +518,7 @@ mod tests {
                 rules: vec![false, true, false, true],
             },
         ];
-        let result = solve(&data).map(|mut x| {
+        let result = solve_with_recursion(&data).map(|mut x| {
             x.sort();
             x
         });
@@ -420,7 +554,7 @@ mod tests {
                 rules: vec![false, true, false, false, false, false, true],
             },
         ];
-        let result = solve(&data).map(|mut x| {
+        let result = solve_with_recursion(&data).map(|mut x| {
             x.sort();
             x
         });
@@ -430,7 +564,7 @@ mod tests {
 
     #[test]
     fn try_one_sudoku() {
-        let mut exact_cover = SudokuXNaive::new(data::norwig2()[7]); // data::SUDOKU_EXAMPLE_1
+        let mut exact_cover = SudokuXNaive::new(data::SUDOKU_EXAMPLE_1.to_non_zero()); // data::norwig2()[7]
         let result = exact_cover.solve();
         assert_eq!(result, Some(()));
         let mut cells = [0; 81];
