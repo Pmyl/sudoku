@@ -227,8 +227,8 @@ fn choose_rows_with_one(matrix: &Vec<RuleSet>, col_i: usize) -> Vec<usize> {
 
 fn clear_matrix(
     matrix: &Vec<RuleSet>,
-    true_columns_in_row: Vec<usize>,
-    row_with_ones: HashSet<usize>,
+    true_columns_in_row: HashSet<usize>, // columns to remove
+    row_with_ones: HashSet<usize>,       // rows to remove
 ) -> Vec<RuleSet> {
     let mut new_matrix = Vec::with_capacity(matrix.len() - row_with_ones.len());
 
@@ -291,19 +291,21 @@ fn solve_iter(stack: &mut IterStack, mut steps: usize) -> IterResult {
         }
 
         let mut extra_stack = vec![];
+        let mut useless_rows = HashSet::new();
 
         for (col_i, _) in ordered_columns {
-            for row_i in choose_rows_with_one(&matrix, col_i) {
+            let rows_with_one = choose_rows_with_one(&matrix, col_i);
+            for row_i in &rows_with_one {
                 let mut new_partial_solution = partial_solution.clone();
-                new_partial_solution.insert(matrix[row_i].key);
+                new_partial_solution.insert(matrix[*row_i].key);
 
-                let true_columns_in_row = matrix[row_i]
+                let true_columns_in_row = matrix[*row_i]
                     .rules
                     .iter()
                     .enumerate()
                     .filter(|(_, x)| **x == true)
                     .map(|s| s.0)
-                    .collect::<Vec<_>>();
+                    .collect::<HashSet<_>>();
 
                 let mut row_with_ones: HashSet<usize> = HashSet::new();
                 for j in &true_columns_in_row {
@@ -317,11 +319,15 @@ fn solve_iter(stack: &mut IterStack, mut steps: usize) -> IterResult {
                     );
                 }
 
+                row_with_ones.extend(&useless_rows);
+
                 let new_columns_count = columns_count - true_columns_in_row.len();
                 let new_matrix = clear_matrix(&matrix, true_columns_in_row, row_with_ones);
 
                 extra_stack.push((new_matrix, new_columns_count, new_partial_solution));
             }
+
+            useless_rows.extend(rows_with_one);
         }
 
         stack.extend(extra_stack.into_iter().rev().collect::<Vec<_>>());
@@ -345,26 +351,21 @@ fn solve_rec(
     if ordered_columns[0].1 == 0 {
         return None;
     }
+    let mut useless_rows = HashSet::new();
 
     for (col_i, _) in ordered_columns {
-        for row_i in choose_rows_with_one(matrix, col_i) {
+        let rows_with_one = choose_rows_with_one(matrix, col_i);
+        for row_i in &rows_with_one {
             let mut new_partial_solution = partial_solution.clone();
-            new_partial_solution.insert(matrix[row_i].key);
+            new_partial_solution.insert(matrix[*row_i].key);
 
-            if non_winning_solutions.contains(&new_partial_solution) {
-                // println!("non winning solution");
-                continue;
-            } else {
-                // non_winning_solutions.insert(new_partial_solution.clone());
-            }
-
-            let true_columns_in_row = matrix[row_i]
+            let true_columns_in_row = matrix[*row_i]
                 .rules
                 .iter()
                 .enumerate()
                 .filter(|(_, x)| **x == true)
                 .map(|s| s.0)
-                .collect::<Vec<_>>();
+                .collect::<HashSet<_>>();
 
             let mut row_with_ones: HashSet<usize> = HashSet::new();
             for j in &true_columns_in_row {
@@ -378,6 +379,7 @@ fn solve_rec(
                 );
             }
 
+            row_with_ones.extend(&useless_rows);
             let new_columns_count = columns_count - true_columns_in_row.len();
             let new_matrix = clear_matrix(matrix, true_columns_in_row, row_with_ones);
 
@@ -390,6 +392,7 @@ fn solve_rec(
                 return Some(re);
             }
         }
+        useless_rows.extend(rows_with_one);
     }
 
     None
@@ -564,7 +567,7 @@ mod tests {
 
     #[test]
     fn try_one_sudoku() {
-        let mut exact_cover = SudokuXNaive::new(data::SUDOKU_EXAMPLE_1.to_non_zero()); // data::norwig2()[7]
+        let mut exact_cover = SudokuXNaive::new(data::norwig2()[7]); // data::SUDOKU_EXAMPLE_1.to_non_zero()
         let result = exact_cover.solve();
         assert_eq!(result, Some(()));
         let mut cells = [0; 81];
