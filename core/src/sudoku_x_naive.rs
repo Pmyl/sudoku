@@ -161,31 +161,31 @@ impl Sudoku for SudokuXNaive {
     }
 
     fn solve(&mut self) -> Option<()> {
-        loop {
-            match self.do_step(1000000000) {
-                Some(true) => return Some(()),
-                Some(false) => return None,
-                None => (),
-            };
-        }
-        // let rule_set_matrix: Vec<RuleSet> = self
-        //     .matrix
-        //     .iter()
-        //     .enumerate()
-        //     .map(|(i, r)| RuleSet {
-        //         key: i,
-        //         rules: r.rules.clone(),
-        //     })
-        //     .collect();
-        // let solution = solve_with_recursion(&rule_set_matrix);
-        // self.solution =
-        //     solution.map(|v| v.into_iter().map(|i| self.matrix[i].key.clone()).collect());
-
-        // if self.solution.is_none() {
-        //     None
-        // } else {
-        //     Some(())
+        // loop {
+        //     match self.do_step(1000000000) {
+        //         Some(true) => return Some(()),
+        //         Some(false) => return None,
+        //         None => (),
+        //     };
         // }
+        let rule_set_matrix: Vec<RuleSet> = self
+            .matrix
+            .iter()
+            .enumerate()
+            .map(|(i, r)| RuleSet {
+                key: i,
+                rules: r.rules.clone(),
+            })
+            .collect();
+        let solution = solve_with_recursion(&rule_set_matrix);
+        self.solution =
+            solution.map(|v| v.into_iter().map(|i| self.matrix[i].key.clone()).collect());
+
+        if self.solution.is_none() {
+            None
+        } else {
+            Some(())
+        }
     }
 
     fn next(&mut self) -> Option<bool> {
@@ -214,6 +214,32 @@ fn order_columns_with_the_least_ones(matrix: &Vec<RuleSet>) -> Vec<(usize, usize
 
     results.sort_by_key(|f| f.1);
     results
+}
+
+fn get_column_with_the_least_ones(matrix: &Vec<RuleSet>) -> usize {
+    if matrix.is_empty() {
+        return 0;
+    }
+
+    let columns_count = matrix[0].rules.len();
+    let mut min_ones = usize::MAX;
+    let mut min_ones_col_i = 0;
+    for col_i in 0..columns_count {
+        let mut ones_count = 0;
+        for rule_set in matrix {
+            let row = &rule_set.rules;
+            if row[col_i] == true {
+                ones_count += 1;
+            }
+        }
+
+        if min_ones > ones_count {
+            min_ones_col_i = col_i;
+            min_ones = ones_count;
+        }
+    }
+
+    min_ones_col_i
 }
 
 fn choose_rows_with_one(matrix: &Vec<RuleSet>, col_i: usize) -> Vec<usize> {
@@ -257,13 +283,7 @@ fn solve_with_recursion(matrix: &Vec<RuleSet>) -> Option<Vec<usize>> {
         return Some(vec![]);
     }
 
-    solve_rec(
-        matrix,
-        matrix[0].rules.len(),
-        BTreeSet::new(),
-        &mut HashSet::new(),
-    )
-    .map(|s| s.into_iter().collect())
+    solve_rec(matrix, matrix[0].rules.len(), BTreeSet::new()).map(|s| s.into_iter().collect())
 }
 
 enum IterResult {
@@ -340,59 +360,42 @@ fn solve_rec(
     matrix: &Vec<RuleSet>,
     columns_count: usize,
     partial_solution: BTreeSet<usize>,
-    non_winning_solutions: &mut HashSet<BTreeSet<usize>>,
 ) -> Option<BTreeSet<usize>> {
     if columns_count == 0 {
         return Some(partial_solution);
     }
 
-    let ordered_columns = order_columns_with_the_least_ones(matrix);
+    let col_i = get_column_with_the_least_ones(matrix);
+    for row_i in &choose_rows_with_one(matrix, col_i) {
+        let mut new_partial_solution = partial_solution.clone();
+        new_partial_solution.insert(matrix[*row_i].key);
 
-    if ordered_columns[0].1 == 0 {
-        return None;
-    }
-    let mut useless_rows = HashSet::new();
+        let true_columns_in_row = matrix[*row_i]
+            .rules
+            .iter()
+            .enumerate()
+            .filter(|(_, x)| **x == true)
+            .map(|s| s.0)
+            .collect::<HashSet<_>>();
 
-    for (col_i, _) in ordered_columns {
-        let rows_with_one = choose_rows_with_one(matrix, col_i);
-        for row_i in &rows_with_one {
-            let mut new_partial_solution = partial_solution.clone();
-            new_partial_solution.insert(matrix[*row_i].key);
-
-            let true_columns_in_row = matrix[*row_i]
-                .rules
-                .iter()
-                .enumerate()
-                .filter(|(_, x)| **x == true)
-                .map(|s| s.0)
-                .collect::<HashSet<_>>();
-
-            let mut row_with_ones: HashSet<usize> = HashSet::new();
-            for j in &true_columns_in_row {
-                row_with_ones.extend(
-                    &matrix
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, p)| p.rules[*j] == true)
-                        .map(|f| f.0)
-                        .collect::<HashSet<usize>>(),
-                );
-            }
-
-            row_with_ones.extend(&useless_rows);
-            let new_columns_count = columns_count - true_columns_in_row.len();
-            let new_matrix = clear_matrix(matrix, true_columns_in_row, row_with_ones);
-
-            if let Some(re) = solve_rec(
-                &new_matrix,
-                new_columns_count,
-                new_partial_solution,
-                non_winning_solutions,
-            ) {
-                return Some(re);
-            }
+        let mut row_with_ones: HashSet<usize> = HashSet::new();
+        for j in &true_columns_in_row {
+            row_with_ones.extend(
+                &matrix
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, p)| p.rules[*j] == true)
+                    .map(|f| f.0)
+                    .collect::<HashSet<usize>>(),
+            );
         }
-        useless_rows.extend(rows_with_one);
+
+        let new_columns_count = columns_count - true_columns_in_row.len();
+        let new_matrix = clear_matrix(matrix, true_columns_in_row, row_with_ones);
+
+        if let Some(re) = solve_rec(&new_matrix, new_columns_count, new_partial_solution) {
+            return Some(re);
+        }
     }
 
     None
