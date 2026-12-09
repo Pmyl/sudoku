@@ -272,9 +272,6 @@ type IterStack = Vec<(Vec<RuleSet>, usize, BTreeSet<usize>)>;
 
 fn solve_iter(stack: &mut IterStack, mut steps: usize) -> IterResult {
     while let Some((matrix, columns_count, partial_solution)) = stack.pop() {
-        if steps == 0 {
-            return IterResult::Incomplete;
-        }
         steps -= 1;
 
         if columns_count == 0 {
@@ -315,6 +312,10 @@ fn solve_iter(stack: &mut IterStack, mut steps: usize) -> IterResult {
         }
 
         stack.extend(extra_stack.into_iter().rev().collect::<Vec<_>>());
+
+        if steps == 0 {
+            return IterResult::Incomplete;
+        }
     }
 
     IterResult::Complete(None)
