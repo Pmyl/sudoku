@@ -161,59 +161,36 @@ impl Sudoku for SudokuXNaive {
     }
 
     fn solve(&mut self) -> Option<()> {
-        // loop {
-        //     match self.do_step(1000000000) {
-        //         Some(true) => return Some(()),
-        //         Some(false) => return None,
-        //         None => (),
-        //     };
-        // }
-        let rule_set_matrix: Vec<RuleSet> = self
-            .matrix
-            .iter()
-            .enumerate()
-            .map(|(i, r)| RuleSet {
-                key: i,
-                rules: r.rules.clone(),
-            })
-            .collect();
-        let solution = solve_with_recursion(&rule_set_matrix);
-        self.solution =
-            solution.map(|v| v.into_iter().map(|i| self.matrix[i].key.clone()).collect());
-
-        if self.solution.is_none() {
-            None
-        } else {
-            Some(())
+        loop {
+            match self.do_step(1000000000) {
+                Some(true) => return Some(()),
+                Some(false) => return None,
+                None => (),
+            };
         }
+        // let rule_set_matrix: Vec<RuleSet> = self
+        //     .matrix
+        //     .iter()
+        //     .enumerate()
+        //     .map(|(i, r)| RuleSet {
+        //         key: i,
+        //         rules: r.rules.clone(),
+        //     })
+        //     .collect();
+        // let solution = solve_with_recursion(&rule_set_matrix);
+        // self.solution =
+        //     solution.map(|v| v.into_iter().map(|i| self.matrix[i].key.clone()).collect());
+
+        // if self.solution.is_none() {
+        //     None
+        // } else {
+        //     Some(())
+        // }
     }
 
     fn next(&mut self) -> Option<bool> {
         self.do_step(1)
     }
-}
-
-fn order_columns_with_the_least_ones(matrix: &Vec<RuleSet>) -> Vec<(usize, usize)> {
-    if matrix.is_empty() {
-        return vec![(0, 0)];
-    }
-
-    let columns_count = matrix[0].rules.len();
-    let mut results = Vec::with_capacity(columns_count);
-    for col_i in 0..columns_count {
-        let mut ones_count = 0;
-        for rule_set in matrix {
-            let row = &rule_set.rules;
-            if row[col_i] == true {
-                ones_count += 1;
-            }
-        }
-
-        results.push((col_i, ones_count));
-    }
-
-    results.sort_by_key(|f| f.1);
-    results
 }
 
 fn get_column_with_the_least_ones(matrix: &Vec<RuleSet>) -> usize {
@@ -304,50 +281,37 @@ fn solve_iter(stack: &mut IterStack, mut steps: usize) -> IterResult {
             return IterResult::Complete(Some(partial_solution));
         }
 
-        let ordered_columns = order_columns_with_the_least_ones(&matrix);
-
-        if ordered_columns[0].1 == 0 {
-            continue;
-        }
-
         let mut extra_stack = vec![];
-        let mut useless_rows = HashSet::new();
 
-        for (col_i, _) in ordered_columns {
-            let rows_with_one = choose_rows_with_one(&matrix, col_i);
-            for row_i in &rows_with_one {
-                let mut new_partial_solution = partial_solution.clone();
-                new_partial_solution.insert(matrix[*row_i].key);
+        let col_i = get_column_with_the_least_ones(&matrix);
+        for row_i in &choose_rows_with_one(&matrix, col_i) {
+            let mut new_partial_solution = partial_solution.clone();
+            new_partial_solution.insert(matrix[*row_i].key);
 
-                let true_columns_in_row = matrix[*row_i]
-                    .rules
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, x)| **x == true)
-                    .map(|s| s.0)
-                    .collect::<HashSet<_>>();
+            let true_columns_in_row = matrix[*row_i]
+                .rules
+                .iter()
+                .enumerate()
+                .filter(|(_, x)| **x == true)
+                .map(|s| s.0)
+                .collect::<HashSet<_>>();
 
-                let mut row_with_ones: HashSet<usize> = HashSet::new();
-                for j in &true_columns_in_row {
-                    row_with_ones.extend(
-                        &matrix
-                            .iter()
-                            .enumerate()
-                            .filter(|(_, p)| p.rules[*j] == true)
-                            .map(|f| f.0)
-                            .collect::<HashSet<usize>>(),
-                    );
-                }
-
-                row_with_ones.extend(&useless_rows);
-
-                let new_columns_count = columns_count - true_columns_in_row.len();
-                let new_matrix = clear_matrix(&matrix, true_columns_in_row, row_with_ones);
-
-                extra_stack.push((new_matrix, new_columns_count, new_partial_solution));
+            let mut row_with_ones: HashSet<usize> = HashSet::new();
+            for j in &true_columns_in_row {
+                row_with_ones.extend(
+                    &matrix
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, p)| p.rules[*j] == true)
+                        .map(|f| f.0)
+                        .collect::<HashSet<usize>>(),
+                );
             }
 
-            useless_rows.extend(rows_with_one);
+            let new_columns_count = columns_count - true_columns_in_row.len();
+            let new_matrix = clear_matrix(&matrix, true_columns_in_row, row_with_ones);
+
+            extra_stack.push((new_matrix, new_columns_count, new_partial_solution));
         }
 
         stack.extend(extra_stack.into_iter().rev().collect::<Vec<_>>());
