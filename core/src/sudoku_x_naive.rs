@@ -63,10 +63,10 @@ impl SudokuXNaive {
     }
 
     fn do_step(&mut self, amount: usize) -> Option<bool> {
-        self.steps += amount;
         let iter_result = solve_iter(&mut self.stack, amount);
         match iter_result {
-            IterResult::Complete(solution) => {
+            IterResult::Complete(solution, steps_taken) => {
+                self.steps += steps_taken;
                 self.solution =
                     solution.map(|v| v.into_iter().map(|i| self.matrix[i].key.clone()).collect());
 
@@ -81,6 +81,7 @@ impl SudokuXNaive {
                 }
             }
             IterResult::Incomplete => {
+                self.steps += amount;
                 self.cells = self.original_cells.clone();
                 if let Some((_, _, partial_solution)) = self.stack.last() {
                     for key in partial_solution.iter().map(|i| &self.matrix[*i].key) {
@@ -264,18 +265,21 @@ fn solve_with_recursion(matrix: &Vec<RuleSet>) -> Option<Vec<usize>> {
 }
 
 enum IterResult {
-    Complete(Option<BTreeSet<usize>>),
+    // Completed the solve, None => No solution, Some => Has solution
+    Complete(Option<BTreeSet<usize>>, usize),
+    // Ran all steps, not completed
     Incomplete,
 }
 
 type IterStack = Vec<(Vec<RuleSet>, usize, BTreeSet<usize>)>;
 
 fn solve_iter(stack: &mut IterStack, mut steps: usize) -> IterResult {
+    let original_steps = steps;
     while let Some((matrix, columns_count, partial_solution)) = stack.pop() {
         steps -= 1;
 
         if columns_count == 0 {
-            return IterResult::Complete(Some(partial_solution));
+            return IterResult::Complete(Some(partial_solution), original_steps - steps);
         }
 
         let mut extra_stack = vec![];
@@ -318,7 +322,7 @@ fn solve_iter(stack: &mut IterStack, mut steps: usize) -> IterResult {
         }
     }
 
-    IterResult::Complete(None)
+    IterResult::Complete(None, original_steps - steps)
 }
 
 fn solve_rec(
