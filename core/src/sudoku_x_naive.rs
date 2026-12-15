@@ -163,30 +163,13 @@ impl Sudoku for SudokuXNaive {
 
     fn solve(&mut self) -> Option<()> {
         loop {
+            // lol
             match self.do_step(1000000000) {
                 Some(true) => return Some(()),
                 Some(false) => return None,
                 None => (),
             };
         }
-        // let rule_set_matrix: Vec<RuleSet> = self
-        //     .matrix
-        //     .iter()
-        //     .enumerate()
-        //     .map(|(i, r)| RuleSet {
-        //         key: i,
-        //         rules: r.rules.clone(),
-        //     })
-        //     .collect();
-        // let solution = solve_with_recursion(&rule_set_matrix);
-        // self.solution =
-        //     solution.map(|v| v.into_iter().map(|i| self.matrix[i].key.clone()).collect());
-
-        // if self.solution.is_none() {
-        //     None
-        // } else {
-        //     Some(())
-        // }
     }
 
     fn next(&mut self) -> Option<bool> {
@@ -256,14 +239,6 @@ fn clear_matrix(
     new_matrix
 }
 
-fn solve_with_recursion(matrix: &Vec<RuleSet>) -> Option<Vec<usize>> {
-    if matrix.len() == 0 {
-        return Some(vec![]);
-    }
-
-    solve_rec(matrix, matrix[0].rules.len(), BTreeSet::new()).map(|s| s.into_iter().collect())
-}
-
 enum IterResult {
     // Completed the solve, None => No solution, Some => Has solution
     Complete(Option<BTreeSet<usize>>, usize),
@@ -323,51 +298,6 @@ fn solve_iter(stack: &mut IterStack, mut steps: usize) -> IterResult {
     }
 
     IterResult::Complete(None, original_steps - steps)
-}
-
-fn solve_rec(
-    matrix: &Vec<RuleSet>,
-    columns_count: usize,
-    partial_solution: BTreeSet<usize>,
-) -> Option<BTreeSet<usize>> {
-    if columns_count == 0 {
-        return Some(partial_solution);
-    }
-
-    let col_i = get_column_with_the_least_ones(matrix);
-    for row_i in &choose_rows_with_one(matrix, col_i) {
-        let mut new_partial_solution = partial_solution.clone();
-        new_partial_solution.insert(matrix[*row_i].key);
-
-        let true_columns_in_row = matrix[*row_i]
-            .rules
-            .iter()
-            .enumerate()
-            .filter(|(_, x)| **x == true)
-            .map(|s| s.0)
-            .collect::<HashSet<_>>();
-
-        let mut row_with_ones: HashSet<usize> = HashSet::new();
-        for j in &true_columns_in_row {
-            row_with_ones.extend(
-                &matrix
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, p)| p.rules[*j] == true)
-                    .map(|f| f.0)
-                    .collect::<HashSet<usize>>(),
-            );
-        }
-
-        let new_columns_count = columns_count - true_columns_in_row.len();
-        let new_matrix = clear_matrix(matrix, true_columns_in_row, row_with_ones);
-
-        if let Some(re) = solve_rec(&new_matrix, new_columns_count, new_partial_solution) {
-            return Some(re);
-        }
-    }
-
-    None
 }
 
 #[cfg(test)]
