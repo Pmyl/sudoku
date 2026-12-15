@@ -24,6 +24,7 @@ enum Message {
     UpdateHeatmap(Heatmap),
     UpdateSudoku(SudokuExample),
     ClearHeatmap,
+    UpdateSudokuAlgorithm(SudokuAlgorithm),
 }
 
 #[derive(Debug, Clone)]
@@ -55,11 +56,27 @@ struct SudokuExample {
     pub value: [Option<NonZero<u8>>; 81],
 }
 
+#[derive(Clone)]
+enum SudokuAlgorithm {
+    Array,
+    Dlx,
+    XNaive,
+}
+
+impl Display for SudokuAlgorithm {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            SudokuAlgorithm::Array => write!(f, "Array"),
+            SudokuAlgorithm::XNaive => write!(f, "XNaive"),
+            SudokuAlgorithm::Dlx => write!(f, "Dlx"),
+        }
+    }
+}
+
 struct Game {
     sudoku_array: SudokuArray,
     sudoku_x: SudokuDlx,
     sudoku_x_naive: SudokuXNaive,
-
     is_paused: bool,
     is_complete: bool,
     time_to_solve: Option<Duration>,
@@ -68,6 +85,8 @@ struct Game {
     heatmaps: combo_box::State<Heatmap>,
     selected_sudoku: SudokuExample,
     sudoku_options: combo_box::State<SudokuExample>,
+    sudoku_algorithm_options: combo_box::State<SudokuAlgorithm>,
+    sudoku_algorithm: SudokuAlgorithm,
 }
 
 fn main() -> iced::Result {
@@ -109,7 +128,6 @@ impl Game {
             sudoku_array: SudokuArray::new(selected_sudoku.value),
             sudoku_x: SudokuDlx {},
             sudoku_x_naive: SudokuXNaive::new(selected_sudoku.value),
-
             is_paused: true,
             is_complete: false,
             time_to_solve: None,
@@ -122,6 +140,11 @@ impl Game {
             ]),
             sudoku_options: combo_box::State::new(sudoku_options),
             selected_sudoku,
+            sudoku_algorithm: SudokuAlgorithm::Array,
+            sudoku_algorithm_options: combo_box::State::new(vec![
+                SudokuAlgorithm::Array,
+                SudokuAlgorithm::XNaive,
+            ]),
         }
     }
 
@@ -134,20 +157,18 @@ impl Game {
     }
 
     fn current_sudoku(&self) -> &dyn Sudoku {
-        // TODO: if true doesn't make sense, dispatch on button press?
-        if true {
-            &self.sudoku_x_naive
-        } else {
-            &self.sudoku_x
+        match self.sudoku_algorithm {
+            SudokuAlgorithm::Array => &self.sudoku_array,
+            SudokuAlgorithm::Dlx => &self.sudoku_x,
+            SudokuAlgorithm::XNaive => &self.sudoku_x_naive,
         }
     }
 
     fn current_sudoku_mut(&mut self) -> &mut dyn Sudoku {
-        // TODO: if true doesn't make sense, dispatch on button press?
-        if true {
-            &mut self.sudoku_x_naive
-        } else {
-            &mut self.sudoku_x
+        match self.sudoku_algorithm {
+            SudokuAlgorithm::Array => &mut self.sudoku_array,
+            SudokuAlgorithm::Dlx => &mut self.sudoku_x,
+            SudokuAlgorithm::XNaive => &mut self.sudoku_x_naive,
         }
     }
 
@@ -252,6 +273,15 @@ impl Game {
     pub fn controls_view(&self) -> Column<'_, Message> {
         let toggle_icon = if self.is_paused { "▶" } else { "Ⅱ" };
         column![
+            column![
+                text("Algorithm").size(12),
+                combo_box(
+                    &self.sudoku_algorithm_options,
+                    "Select",
+                    Some(&self.sudoku_algorithm),
+                    Message::UpdateSudokuAlgorithm
+                )
+            ],
             row![
                 button("solve").on_press(Message::Solve),
                 button(
@@ -383,6 +413,9 @@ impl Game {
                 self.sudoku_array = SudokuArray::new(self.selected_sudoku.value);
                 self.sudoku_x = SudokuDlx::new(self.selected_sudoku.value);
                 self.sudoku_x_naive = SudokuXNaive::new(self.selected_sudoku.value);
+            }
+            Message::UpdateSudokuAlgorithm(sudoku_algorithm) => {
+                self.sudoku_algorithm = sudoku_algorithm
             }
         }
     }
