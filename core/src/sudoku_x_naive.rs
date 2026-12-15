@@ -21,7 +21,7 @@ use crate::{
 pub struct SudokuXNaive {
     matrix: Vec<SudokuRuleSet>,
     solution: Option<Vec<SudokuRuleSetKey>>,
-    stack: IterStack,
+    stack: Vec<StackFrame>,
     steps: usize,
     clues_count: usize,
     cells: [Option<NonZero<u8>>; 81],
@@ -63,7 +63,7 @@ impl SudokuXNaive {
     }
 
     fn do_step(&mut self, amount: usize) -> Option<bool> {
-        let iter_result = solve_iter(&mut self.stack, amount);
+        let iter_result = solve(&mut self.stack, amount);
         match iter_result {
             IterResult::Complete(solution, steps_taken) => {
                 self.steps += steps_taken;
@@ -83,7 +83,10 @@ impl SudokuXNaive {
             IterResult::Incomplete => {
                 self.steps += amount;
                 self.cells = self.original_cells.clone();
-                if let Some((_, _, partial_solution)) = self.stack.last() {
+                if let Some(StackFrame {
+                    partial_solution, ..
+                }) = self.stack.last()
+                {
                     for key in partial_solution.iter().map(|i| &self.matrix[*i].key) {
                         self.cells[(key.col - 1) as usize + (key.row - 1) as usize * 9] =
                             Some(NonZero::new(key.value.get()).unwrap());
@@ -107,11 +110,11 @@ impl Sudoku for SudokuXNaive {
             })
             .collect();
 
-        self.stack = vec![(
-            rule_set_matrix.clone(),
-            rule_set_matrix[0].rules.len(),
-            BTreeSet::new(),
-        )];
+        self.stack = vec![StackFrame {
+            matrix: rule_set_matrix.clone(),
+            columns_count: rule_set_matrix[0].rules.len(),
+            partial_solution: BTreeSet::new(),
+        }];
         self.steps = 0;
         self.solution = None;
         self.cells = self.original_cells.clone();
@@ -239,6 +242,7 @@ fn clear_matrix(
     new_matrix
 }
 
+#[derive(Debug)]
 enum IterResult {
     // Completed the solve, None => No solution, Some => Has solution
     Complete(Option<BTreeSet<usize>>, usize),
@@ -246,11 +250,36 @@ enum IterResult {
     Incomplete,
 }
 
-type IterStack = Vec<(Vec<RuleSet>, usize, BTreeSet<usize>)>;
+struct StackFrame {
+    matrix: Vec<RuleSet>,
+    columns_count: usize,
+    partial_solution: BTreeSet<usize>,
+}
 
-fn solve_iter(stack: &mut IterStack, mut steps: usize) -> IterResult {
+#[cfg(test)]
+fn solve_from_matrix(matrix: Vec<RuleSet>) -> IterResult {
+    if matrix.is_empty() {
+        return IterResult::Complete(Some(BTreeSet::new()), 0);
+    }
+
+    solve(
+        &mut vec![StackFrame {
+            columns_count: matrix[0].rules.len(),
+            matrix,
+            partial_solution: BTreeSet::new(),
+        }],
+        10000000000,
+    )
+}
+
+fn solve(stack: &mut Vec<StackFrame>, mut steps: usize) -> IterResult {
     let original_steps = steps;
-    while let Some((matrix, columns_count, partial_solution)) = stack.pop() {
+    while let Some(StackFrame {
+        matrix,
+        columns_count,
+        partial_solution,
+    }) = stack.pop()
+    {
         steps -= 1;
 
         if columns_count == 0 {
@@ -287,7 +316,11 @@ fn solve_iter(stack: &mut IterStack, mut steps: usize) -> IterResult {
             let new_columns_count = columns_count - true_columns_in_row.len();
             let new_matrix = clear_matrix(&matrix, true_columns_in_row, row_with_ones);
 
-            extra_stack.push((new_matrix, new_columns_count, new_partial_solution));
+            extra_stack.push(StackFrame {
+                matrix: new_matrix,
+                columns_count: new_columns_count,
+                partial_solution: new_partial_solution,
+            });
         }
 
         stack.extend(extra_stack.into_iter().rev().collect::<Vec<_>>());
@@ -302,6 +335,8 @@ fn solve_iter(stack: &mut IterStack, mut steps: usize) -> IterResult {
 
 #[cfg(test)]
 mod tests {
+    use std::assert_matches;
+
     use data::ToNonZero;
 
     use crate::sudoku_array::SudokuArray;
@@ -357,9 +392,9 @@ mod tests {
     #[test]
     fn no_columns() {
         let data = vec![];
-        let result = solve_with_recursion(&data);
+        let result = solve_from_matrix(data);
 
-        assert!(result.unwrap().is_empty());
+        assert_matches!(result, IterResult::Complete(Some(solution), _) if solution.len() == 0);
     }
 
     #[test]
@@ -374,9 +409,9 @@ mod tests {
                 rules: vec![true, true, true, false],
             },
         ];
-        let result = solve_with_recursion(&data);
+        let result = solve_from_matrix(data);
 
-        assert_eq!(result, None);
+        assert_matches!(result, IterResult::Complete(None, _));
     }
 
     #[test]
@@ -385,9 +420,14 @@ mod tests {
             key: 1,
             rules: vec![true, true, true, true],
         }];
-        let result = solve_with_recursion(&data);
+        let result = solve_from_matrix(data);
 
-        assert_eq!(result, Some(vec![1]));
+        match result {
+            IterResult::Complete(Some(solution), _) => {
+                assert_eq!(solution, BTreeSet::from_iter([1]))
+            }
+            _ => assert!(false),
+        }
     }
 
     #[test]
@@ -402,9 +442,14 @@ mod tests {
                 rules: vec![false, true, false, true],
             },
         ];
-        let result = solve_with_recursion(&data);
+        let result = solve_from_matrix(data);
 
-        assert_eq!(result, Some(vec![1, 2]));
+        match result {
+            IterResult::Complete(Some(solution), _) => {
+                assert_eq!(solution, BTreeSet::from_iter([1, 2]))
+            }
+            _ => assert!(false),
+        }
     }
 
     #[test]
@@ -423,12 +468,15 @@ mod tests {
                 rules: vec![false, true, false, true],
             },
         ];
-        let result = solve_with_recursion(&data).map(|mut x| {
-            x.sort();
-            x
-        });
 
-        assert_eq!(result, Some(vec![1, 3]));
+        let result = solve_from_matrix(data);
+
+        match result {
+            IterResult::Complete(Some(solution), _) => {
+                assert_eq!(solution, BTreeSet::from_iter([1, 3]))
+            }
+            _ => assert!(false),
+        }
     }
 
     #[test]
@@ -459,12 +507,14 @@ mod tests {
                 rules: vec![false, true, false, false, false, false, true],
             },
         ];
-        let result = solve_with_recursion(&data).map(|mut x| {
-            x.sort();
-            x
-        });
+        let result = solve_from_matrix(data);
 
-        assert_eq!(result, Some(vec![2, 4, 6]));
+        match result {
+            IterResult::Complete(Some(solution), _) => {
+                assert_eq!(solution, BTreeSet::from_iter([2, 4, 6]))
+            }
+            _ => assert!(false),
+        }
     }
 
     #[test]
