@@ -6,13 +6,16 @@ use core::{
 use std::{collections::HashMap, fmt::Display, num::NonZero, str::FromStr, time::Instant};
 
 use data::{SUDOKU_EXAMPLE_1, SUDOKU_EXAMPLE_2, ToNonZero, norwig1, norwig2};
+use iced::futures::future::join_all;
+use iced::task::sipper;
 use iced::{
-    Border, Color, Length, Subscription,
+    Border, Color, Length, Subscription, Task,
     alignment::{Horizontal, Vertical},
     widget::{Column, button, column, combo_box, container, row, text, text_input},
 };
 
 use iced::time::Duration;
+use smol::Timer;
 
 #[derive(Clone)]
 enum Message {
@@ -26,6 +29,8 @@ enum Message {
     ClearHeatmap,
     UpdateSudokuAlgorithm(SudokuAlgorithm),
     RunAll,
+    UpdateRunAllResults((String, SudokuAlgorithm, Duration)),
+    CompleteRunAllResults,
 }
 
 #[derive(Debug, Clone)]
@@ -89,6 +94,7 @@ struct Game {
     sudoku_algorithm_options: combo_box::State<SudokuAlgorithm>,
     sudoku_algorithm: SudokuAlgorithm,
     run_all_results: HashMap<String, Vec<(SudokuAlgorithm, Duration)>>,
+    run_all_results_running: bool,
 }
 
 fn main() -> iced::Result {
@@ -148,6 +154,7 @@ impl Game {
                 SudokuAlgorithm::XNaive,
             ]),
             run_all_results: HashMap::new(),
+            run_all_results_running: false,
         }
     }
 
@@ -397,22 +404,56 @@ impl Game {
         ]
     }
 
-    pub fn run_all(&mut self) {
+    pub fn run_all(&mut self) -> Task<Message> {
         self.run_all_results = HashMap::new();
-        for option in self.sudoku_options.options() {
-            let o = option.clone();
+        self.run_all_results_running = true;
 
-            let timer = Instant::now();
-            SudokuXNaive::new(o.value).solve();
-
-            self.run_all_results
-                .entry(option.name.clone())
-                .or_default()
-                .push((SudokuAlgorithm::XNaive, timer.elapsed()));
-        }
+        let sudokus = self
+            .sudoku_options
+            .options()
+            .into_iter()
+            .cloned()
+            .collect::<Vec<_>>();
+        Task::sip(
+            sipper(async move |progress| {
+                join_all(
+                    sudokus
+                        .into_iter()
+                        .flat_map(|option: SudokuExample| {
+                            [SudokuAlgorithm::XNaive, SudokuAlgorithm::Array].map(|algorithm| {
+                                let sudoku_option = option.clone();
+                                let mut sender = progress.clone();
+                                async move {
+                                    let timer = Instant::now();
+                                    match algorithm {
+                                        SudokuAlgorithm::Array => {
+                                            SudokuArray::new(sudoku_option.value).solve()
+                                        }
+                                        SudokuAlgorithm::Dlx => todo!(),
+                                        SudokuAlgorithm::XNaive => {
+                                            SudokuXNaive::new(sudoku_option.value).solve()
+                                        }
+                                    };
+                                    sender
+                                        .send((
+                                            sudoku_option.name.clone(),
+                                            algorithm,
+                                            timer.elapsed(),
+                                        ))
+                                        .await;
+                                }
+                            })
+                        })
+                        .collect::<Vec<_>>(),
+                )
+                .await;
+            }),
+            |v| Message::UpdateRunAllResults(v),
+            |_| Message::CompleteRunAllResults,
+        )
     }
 
-    pub fn update(&mut self, message: Message) {
+    pub fn update(&mut self, message: Message) -> Task<Message> {
         match message {
             Message::Next => {
                 if !self.is_complete {
@@ -458,9 +499,20 @@ impl Game {
                 self.sudoku_algorithm = sudoku_algorithm
             }
             Message::RunAll => {
-                self.run_all();
+                return self.run_all();
+            }
+            Message::UpdateRunAllResults((name, algorithm, duration)) => {
+                self.run_all_results
+                    .entry(name)
+                    .or_default()
+                    .push((algorithm, duration));
+            }
+            Message::CompleteRunAllResults => {
+                self.run_all_results_running = false;
             }
         }
+
+        Task::none()
     }
 
     pub fn subscription(&self) -> iced::Subscription<Message> {

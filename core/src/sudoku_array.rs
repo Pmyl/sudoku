@@ -223,13 +223,17 @@ impl Sudoku for SudokuArray {
     }
 
     fn solve(&mut self) -> Option<()> {
-        loop {
+        let mut max_iterations = 1_000_000_000;
+        while max_iterations > 0 {
+            max_iterations -= 1;
             match self.next() {
                 Some(true) => return Some(()),
                 Some(false) => return None,
                 None => (),
             };
         }
+
+        None
     }
 
     fn next(&mut self) -> Option<bool> {
