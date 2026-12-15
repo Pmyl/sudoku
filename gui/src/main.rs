@@ -3,7 +3,7 @@
 use core::{
     sudoku::Sudoku, sudoku_array::SudokuArray, sudoku_dlx::SudokuDlx, sudoku_x_naive::SudokuXNaive,
 };
-use std::{fmt::Display, num::NonZero, str::FromStr, time::Instant};
+use std::{collections::HashMap, fmt::Display, num::NonZero, str::FromStr, time::Instant};
 
 use data::{SUDOKU_EXAMPLE_1, SUDOKU_EXAMPLE_2, ToNonZero, norwig1, norwig2};
 use iced::{
@@ -25,6 +25,7 @@ enum Message {
     UpdateSudoku(SudokuExample),
     ClearHeatmap,
     UpdateSudokuAlgorithm(SudokuAlgorithm),
+    RunAll,
 }
 
 #[derive(Debug, Clone)]
@@ -87,6 +88,7 @@ struct Game {
     sudoku_options: combo_box::State<SudokuExample>,
     sudoku_algorithm_options: combo_box::State<SudokuAlgorithm>,
     sudoku_algorithm: SudokuAlgorithm,
+    run_all_results: HashMap<String, Vec<(SudokuAlgorithm, Duration)>>,
 }
 
 fn main() -> iced::Result {
@@ -145,15 +147,18 @@ impl Game {
                 SudokuAlgorithm::Array,
                 SudokuAlgorithm::XNaive,
             ]),
+            run_all_results: HashMap::new(),
         }
     }
 
     pub fn view(&self) -> Column<'_, Message> {
         let sudoku = self.sudoku_view();
+        let runs = self.sudok_runs();
         let controls = self.controls_view();
         let results = self.resuts_view();
 
-        column![sudoku, controls, results].spacing(10).padding(10)
+        let top = column![row![sudoku, runs].spacing(10)];
+        column![top, controls, results].spacing(10).padding(10)
     }
 
     fn current_sudoku(&self) -> &dyn Sudoku {
@@ -223,6 +228,26 @@ impl Game {
                 return row(values);
             })
             .fold(Column::new(), |column, r| column.push(r))
+    }
+
+    fn sudok_runs(&self) -> Column<'_, Message> {
+        let results: Column<'_, Message> = self
+            .run_all_results
+            .iter()
+            .map(|r| {
+                let mut result_row = row![text(format!("{}: ", r.0))];
+
+                for a in r.1 {
+                    let time = a.1.as_secs_f32();
+                    let name = &a.0;
+                    result_row = result_row.push(text(format!("{} - {}", name, time)));
+                }
+
+                result_row
+            })
+            .fold(Column::new(), |column, r| column.push(r));
+
+        column![row!(button("Run all").on_press(Message::RunAll)), results]
     }
 
     fn sudoku_border_color(&self) -> Color {
@@ -372,6 +397,21 @@ impl Game {
         ]
     }
 
+    pub fn run_all(&mut self) {
+        self.run_all_results = HashMap::new();
+        for option in self.sudoku_options.options() {
+            let o = option.clone();
+
+            let timer = Instant::now();
+            SudokuXNaive::new(o.value).solve();
+
+            self.run_all_results
+                .entry(option.name.clone())
+                .or_default()
+                .push((SudokuAlgorithm::XNaive, timer.elapsed()));
+        }
+    }
+
     pub fn update(&mut self, message: Message) {
         match message {
             Message::Next => {
@@ -416,6 +456,9 @@ impl Game {
             }
             Message::UpdateSudokuAlgorithm(sudoku_algorithm) => {
                 self.sudoku_algorithm = sudoku_algorithm
+            }
+            Message::RunAll => {
+                self.run_all();
             }
         }
     }
