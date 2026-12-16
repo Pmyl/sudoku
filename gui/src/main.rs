@@ -15,7 +15,6 @@ use iced::{
 };
 
 use iced::time::Duration;
-use smol::Timer;
 
 #[derive(Clone)]
 enum Message {

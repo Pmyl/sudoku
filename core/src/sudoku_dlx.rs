@@ -1,6 +1,9 @@
 use std::num::NonZero;
 
-use crate::sudoku::Sudoku;
+use crate::{
+    exact_cover_matrix::{SudokuRuleSet, exact_cover_matrix},
+    sudoku::Sudoku,
+};
 
 // Exact cover explanation: https://en.wikipedia.org/wiki/Exact_cover
 // Exact cover matrix for Sudoku: https://www.stolaf.edu/people/hansonr/sudoku/exactcovermatrix.htm
@@ -12,11 +15,64 @@ use crate::sudoku::Sudoku;
 // SudokuX usa https://en.wikipedia.org/wiki/Dancing_links
 // rispetto a SudokuXNaive
 
-pub struct SudokuDlx {}
+pub struct SudokuDlx {
+    full_matrix: Vec<SudokuRuleSet>,
+    nodes_bag: Vec<Node>,
+}
+
+#[derive(Default)]
+struct Node {
+    is_root: bool,
+    header: Option<HeaderData>,
+    left: *mut Node,
+    right: *mut Node,
+    up: *mut Node,
+    down: *mut Node,
+}
+
+struct HeaderData {
+    ones_count: usize,
+}
 
 impl SudokuDlx {
-    pub fn new(_cells: [Option<NonZero<u8>>; 81]) -> SudokuDlx {
-        SudokuDlx {}
+    pub fn new(cells: [Option<NonZero<u8>>; 81]) -> SudokuDlx {
+        let mut matrix = exact_cover_matrix();
+
+        for (i, cell) in cells
+            .into_iter()
+            .enumerate()
+            .filter_map(|(i, c)| c.map(|c| (i, c)))
+        {
+            let row = (i / 9) as u8 + 1;
+            let col = (i % 9) as u8 + 1;
+
+            // Remove rules that match r and c but not v
+            matrix.retain(|rule_set| {
+                rule_set.key.row != row || rule_set.key.col != col || rule_set.key.value == cell
+            });
+        }
+
+        let mut node_count = 0;
+        // root
+        node_count += 1;
+        // headers (i.e. one per column)
+        node_count += matrix[0].rules.len();
+        // all the ones
+        node_count += matrix
+            .iter()
+            .flat_map(|r| r.rules.iter().filter(|rule| **rule).collect::<Vec<_>>())
+            .count();
+
+        // This only holds all the nodes to ensure that they don't get deallocated
+        // Everything will work through pointers
+        let mut nodes_bag = Vec::<Node>::with_capacity(node_count);
+
+        // TODO: build the circular doubly linked list while saving the nodes in the nodes_bag
+
+        SudokuDlx {
+            full_matrix: matrix,
+            nodes_bag,
+        }
     }
 }
 
@@ -75,5 +131,80 @@ impl Sudoku for SudokuDlx {
 
     fn next(&mut self) -> Option<bool> {
         todo!()
+    }
+}
+
+fn link_right(node1: *mut Node, node2: *mut Node) {
+    unsafe {
+        (*node1).right = node2;
+    }
+}
+
+fn link_left(node1: *mut Node, node2: *mut Node) {
+    unsafe {
+        (*node1).left = node2;
+    }
+}
+
+fn left(node: *mut Node) -> *mut Node {
+    unsafe { (*node).left }
+}
+
+fn right(node: *mut Node) -> *mut Node {
+    unsafe { (*node).right }
+}
+
+fn remove_node(node: *mut Node) {
+    unsafe {
+        (*(*node).left).right = (*node).left;
+        (*(*node).right).left = (*node).right;
+    }
+}
+
+fn restore_node(node: *mut Node) {
+    unsafe {
+        (*(*node).left).right = node;
+        (*(*node).right).left = node;
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    #[test]
+    fn test_creation() {
+        let mut stuff = vec![
+            Node {
+                is_root: true,
+                ..Default::default()
+            },
+            Node {
+                header: Some(HeaderData { ones_count: 0 }),
+                ..Default::default()
+            },
+        ];
+
+        let root = &mut stuff[0] as *mut Node;
+        let header1 = &mut stuff[1] as *mut Node;
+
+        link_right(root, header1);
+        link_left(root, header1);
+
+        link_right(header1, root);
+        link_left(header1, root);
+
+        assert!(left(root) == header1);
+        assert!(right(root) == header1);
+
+        remove_node(header1);
+
+        assert!(left(root) == root);
+        assert!(right(root) == root);
+
+        restore_node(header1);
+
+        assert!(left(root) == header1);
+        assert!(right(root) == header1);
     }
 }
