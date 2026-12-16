@@ -133,7 +133,7 @@ impl Game {
 
         Game {
             sudoku_array: SudokuArray::new(selected_sudoku.value),
-            sudoku_x: SudokuDlx {},
+            sudoku_x: SudokuDlx::new(selected_sudoku.value),
             sudoku_x_naive: SudokuXNaive::new(selected_sudoku.value),
             is_paused: true,
             is_complete: false,
