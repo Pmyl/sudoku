@@ -17,7 +17,7 @@ use crate::{
 
 pub struct SudokuDlx {
     full_matrix: Vec<SudokuRuleSet>,
-    nodes_bag: Vec<Node>,
+    nodes_bag: Nodes,
 }
 
 #[derive(Default, Debug)]
@@ -36,11 +36,25 @@ struct HeaderData {
     ones_count: usize,
 }
 
-fn add_self_circular_node(bag: &mut Vec<Node>, node: Node) -> *mut Node {
-    let last = bag.push_within_capacity(node).unwrap();
-    link_left(last, last);
-    link_up(last, last);
-    last
+// This only holds all the nodes to ensure that they don't get deallocated
+// Everything will work through pointers
+struct Nodes {
+    bag: Vec<Node>,
+}
+
+impl Nodes {
+    pub fn new(capacity: usize) -> Self {
+        Self {
+            bag: Vec::with_capacity(capacity),
+        }
+    }
+
+    pub fn push(&mut self, node: Node) -> *mut Node {
+        let last = self.bag.push_within_capacity(node).unwrap();
+        link_left(last, last);
+        link_up(last, last);
+        last
+    }
 }
 
 impl SudokuDlx {
@@ -73,17 +87,12 @@ impl SudokuDlx {
             .flat_map(|r| r.rules.iter().filter(|rule| **rule).collect::<Vec<_>>())
             .count();
 
-        // This only holds all the nodes to ensure that they don't get deallocated
-        // Everything will work through pointers
-        let mut nodes_bag = Vec::<Node>::with_capacity(node_count);
+        let mut nodes_bag = Nodes::new(node_count);
 
-        let added = add_self_circular_node(
-            &mut nodes_bag,
-            Node {
-                is_root: true,
-                ..Default::default()
-            },
-        );
+        let added = nodes_bag.push(Node {
+            is_root: true,
+            ..Default::default()
+        });
 
         // TODO: build the circular doubly linked list while saving the nodes in the nodes_bag
 
