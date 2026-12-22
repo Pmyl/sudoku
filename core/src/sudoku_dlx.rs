@@ -103,7 +103,7 @@ fn doubled_linked_list(matrix: &Vec<RuleSet>) -> Nodes {
         // move to the top root level when restarting the column
         last = right_times(root, col_i + 1);
         for row in matrix.iter() {
-            let first_column_rule = row.rules[0];
+            let first_column_rule = row.rules[col_i];
 
             if first_column_rule {
                 let node = nodes_bag.push(Node {
@@ -439,29 +439,11 @@ mod test {
         assert_eq!(unsafe { (*down(down(header1))).row }, 1);
         assert_eq!(down(down(down(header1))), header1);
 
+        let s = down(right(right(root)));
+        unsafe {
+            assert_eq!((*s).row, 4);
+        }
+
         print_nodes(root);
-
-        // let first_column_first_row_rule = down(right(root));
-
-        // let third_column_first_row_rule = right(first_column_first_row_rule);
-
-        // assert_eq!(
-        //     right_times(first_column_first_row_rule, 4),
-        //     first_column_first_row_rule
-        // );
-        // assert_eq!(
-        //     down_times(first_column_first_row_rule, 2),
-        //     first_column_first_row_rule
-        // );
-
-        // assert_eq!(
-        //     right_times(third_column_first_row_rule, 4),
-        //     third_column_first_row_rule
-        // );
-
-        // assert_eq!(
-        //     down_times(third_column_first_row_rule, 2),
-        //     third_column_first_row_rule
-        // );
     }
 }
