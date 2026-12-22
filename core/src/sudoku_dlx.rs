@@ -20,7 +20,7 @@ pub struct SudokuDlx {
     nodes_bag: Vec<Node>,
 }
 
-#[derive(Default)]
+#[derive(Default, Debug)]
 struct Node {
     is_root: bool,
     header: Option<HeaderData>,
@@ -28,10 +28,19 @@ struct Node {
     right: *mut Node,
     up: *mut Node,
     down: *mut Node,
+    row: usize,
 }
 
+#[derive(Debug)]
 struct HeaderData {
     ones_count: usize,
+}
+
+fn add_self_circular_node(bag: &mut Vec<Node>, node: Node) -> *mut Node {
+    let last = bag.push_within_capacity(node).unwrap();
+    link_left(last, last);
+    link_up(last, last);
+    last
 }
 
 impl SudokuDlx {
@@ -67,6 +76,14 @@ impl SudokuDlx {
         // This only holds all the nodes to ensure that they don't get deallocated
         // Everything will work through pointers
         let mut nodes_bag = Vec::<Node>::with_capacity(node_count);
+
+        let added = add_self_circular_node(
+            &mut nodes_bag,
+            Node {
+                is_root: true,
+                ..Default::default()
+            },
+        );
 
         // TODO: build the circular doubly linked list while saving the nodes in the nodes_bag
 
@@ -138,13 +155,23 @@ impl Sudoku for SudokuDlx {
 fn link_right(node1: *mut Node, node2: *mut Node) {
     unsafe {
         (*node1).right = node2;
+        (*node2).left = node1;
     }
 }
 
 fn link_left(node1: *mut Node, node2: *mut Node) {
+    link_right(node2, node1);
+}
+
+fn link_up(node1: *mut Node, node2: *mut Node) {
     unsafe {
-        (*node1).left = node2;
+        (*node1).up = node2;
+        (*node2).down = node1;
     }
+}
+
+fn link_down(node1: *mut Node, node2: *mut Node) {
+    link_up(node2, node1)
 }
 
 fn left(node: *mut Node) -> *mut Node {
@@ -159,6 +186,8 @@ fn remove_node(node: *mut Node) {
     unsafe {
         (*(*node).left).right = (*node).left;
         (*(*node).right).left = (*node).right;
+        (*(*node).up).down = (*node).up;
+        (*(*node).down).up = (*node).down;
     }
 }
 
@@ -166,6 +195,8 @@ fn restore_node(node: *mut Node) {
     unsafe {
         (*(*node).left).right = node;
         (*(*node).right).left = node;
+        (*(*node).up).down = node;
+        (*(*node).down).up = node;
     }
 }
 
@@ -175,37 +206,39 @@ mod test {
 
     #[test]
     fn test_creation() {
-        let mut stuff = vec![
+        let mut stuff = Vec::with_capacity(2);
+        add_self_circular_node(
+            &mut stuff,
             Node {
                 is_root: true,
                 ..Default::default()
             },
+        );
+        add_self_circular_node(
+            &mut stuff,
             Node {
                 header: Some(HeaderData { ones_count: 0 }),
                 ..Default::default()
             },
-        ];
+        );
 
         let root = &mut stuff[0] as *mut Node;
         let header1 = &mut stuff[1] as *mut Node;
 
         link_right(root, header1);
-        link_left(root, header1);
-
         link_right(header1, root);
-        link_left(header1, root);
 
-        assert!(left(root) == header1);
-        assert!(right(root) == header1);
+        assert_eq!(left(root), header1);
+        assert_eq!(right(root), header1);
 
         remove_node(header1);
 
-        assert!(left(root) == root);
-        assert!(right(root) == root);
+        assert_eq!(left(root), root);
+        assert_eq!(right(root), root);
 
         restore_node(header1);
 
-        assert!(left(root) == header1);
-        assert!(right(root) == header1);
+        assert_eq!(left(root), header1);
+        assert_eq!(right(root), header1);
     }
 }

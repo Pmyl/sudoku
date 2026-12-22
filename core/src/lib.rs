@@ -1,4 +1,5 @@
 #![feature(gen_blocks)]
+#![feature(vec_push_within_capacity)]
 pub(crate) mod exact_cover_matrix;
 mod exact_cover_matrix_str;
 pub mod sudoku;
