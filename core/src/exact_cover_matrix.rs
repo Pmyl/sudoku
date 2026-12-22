@@ -18,7 +18,7 @@ pub struct SudokuRuleSet {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RuleSet {
     pub key: usize,
-    pub rules: Vec<bool>, // 81+81+81+81 rules
+    pub rules: Vec<bool>,
 }
 
 pub fn exact_cover_matrix() -> Vec<SudokuRuleSet> {
