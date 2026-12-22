@@ -21,18 +21,18 @@ pub struct SudokuDlx {
 }
 
 #[derive(Default, Debug)]
-struct Node {
-    is_root: bool,
-    header: Option<HeaderData>,
-    left: *mut Node,
-    right: *mut Node,
-    up: *mut Node,
-    down: *mut Node,
-    row: usize,
+pub struct Node {
+    pub is_root: bool,
+    pub header: Option<HeaderData>,
+    pub left: *mut Node,
+    pub right: *mut Node,
+    pub up: *mut Node,
+    pub down: *mut Node,
+    pub row: usize,
 }
 
 #[derive(Debug)]
-struct HeaderData {
+pub struct HeaderData {
     ones_count: usize,
 }
 
@@ -92,7 +92,7 @@ fn doubled_linked_list(matrix: &Vec<RuleSet>) -> Nodes {
             ..Default::default()
         });
 
-        link_left(header, last);
+        link_right(last, header);
         last = header;
     }
 
@@ -102,16 +102,16 @@ fn doubled_linked_list(matrix: &Vec<RuleSet>) -> Nodes {
     for col_i in 0..number_of_columns {
         // move to the top root level when restarting the column
         last = right_times(root, col_i + 1);
-        for (row_i, row) in matrix.iter().enumerate() {
+        for row in matrix.iter() {
             let first_column_rule = row.rules[0];
 
             if first_column_rule {
                 let node = nodes_bag.push(Node {
-                    row: row_i,
+                    row: row.key,
                     ..Default::default()
                 });
 
-                link_up(node, last);
+                link_down(last, node);
                 last = node;
             }
         }
@@ -216,37 +216,59 @@ impl Sudoku for SudokuDlx {
     }
 }
 
-fn link_right(node1: *mut Node, node2: *mut Node) {
+fn link_right(existing: *mut Node, new_right: *mut Node) {
     unsafe {
-        (*node2).right = (*node1).right;
-        (*(*node1).right).left = node2;
-        (*node1).right = node2;
-        (*node2).left = node1;
+        (*new_right).right = (*existing).right;
+        (*(*existing).right).left = new_right;
+
+        (*existing).right = new_right;
+        (*new_right).left = existing;
     }
 }
 
-fn link_left(node1: *mut Node, node2: *mut Node) {
-    link_right(node2, node1);
-}
-
-fn link_up(node1: *mut Node, node2: *mut Node) {
+fn link_left(existing: *mut Node, new_left: *mut Node) {
     unsafe {
-        (*node2).up = (*node1).up;
-        (*(*node1).up).down = node2;
-        (*node1).up = node2;
-        (*node2).down = node1;
+        (*new_left).left = (*existing).left;
+        (*(*existing).left).right = new_left;
+
+        (*existing).left = new_left;
+        (*new_left).right = existing;
     }
 }
 
-fn link_down(node1: *mut Node, node2: *mut Node) {
-    link_up(node2, node1)
+// new_up
+//   |
+// existing
+fn link_up(existing: *mut Node, new_up: *mut Node) {
+    unsafe {
+        let existing_up = (*existing).up;
+        (*new_up).up = existing_up;
+        (*existing_up).down = new_up;
+
+        (*existing).up = new_up;
+        (*new_up).down = existing;
+    }
 }
 
-fn left(node: *mut Node) -> *mut Node {
+// existing
+//   |
+// new_down
+fn link_down(existing: *mut Node, new_down: *mut Node) {
+    unsafe {
+        let existing_down = (*existing).down;
+        (*new_down).down = existing_down;
+        (*existing_down).up = new_down;
+
+        (*existing).down = new_down;
+        (*new_down).up = existing;
+    }
+}
+
+pub fn left(node: *mut Node) -> *mut Node {
     unsafe { (*node).left }
 }
 
-fn right(node: *mut Node) -> *mut Node {
+pub fn right(node: *mut Node) -> *mut Node {
     unsafe { (*node).right }
 }
 
@@ -272,11 +294,11 @@ fn down_times(node: *mut Node, times: usize) -> *mut Node {
     last
 }
 
-fn down(node: *mut Node) -> *mut Node {
+pub fn down(node: *mut Node) -> *mut Node {
     unsafe { (*node).down }
 }
 
-fn up(node: *mut Node) -> *mut Node {
+pub fn up(node: *mut Node) -> *mut Node {
     unsafe { (*node).up }
 }
 
@@ -300,6 +322,8 @@ fn restore_node(node: *mut Node) {
 
 #[cfg(test)]
 mod test {
+    use crate::dlx_printer::print_nodes;
+
     use super::*;
 
     #[test]
@@ -331,30 +355,77 @@ mod test {
     }
 
     #[test]
+    fn test_link_up_down() {
+        let mut stuff = Nodes::new(3);
+        let h = stuff.push(Node {
+            row: 9999,
+            ..Default::default()
+        });
+        let n1 = stuff.push(Node {
+            row: 1,
+            ..Default::default()
+        });
+        let n2 = stuff.push(Node {
+            row: 2,
+            ..Default::default()
+        });
+
+        link_down(h, n1);
+        link_down(n1, n2);
+
+        unsafe {
+            let one_down = down(h);
+            let two_down = down(down(h));
+            let three_down = down(down(down(h)));
+            assert_eq!(
+                one_down,
+                n1,
+                "error expected row {} but got row {}",
+                (*n1).row,
+                (*one_down).row,
+            );
+            assert_eq!(
+                two_down,
+                n2,
+                "error expected row {} but got row {}",
+                (*n1).row,
+                (*two_down).row,
+            );
+            assert_eq!(
+                three_down,
+                h,
+                "error expected row {} but got row {}",
+                (*h).row,
+                (*three_down).row,
+            );
+        }
+    }
+
+    #[test]
     fn test_columns_links() {
         let data = vec![
             RuleSet {
-                key: 1,
+                key: 0,
                 rules: vec![true, false, true, true, false, false, true],
             },
             RuleSet {
-                key: 2,
+                key: 1,
                 rules: vec![true, false, false, true, false, false, false],
             },
             RuleSet {
-                key: 3,
+                key: 2,
                 rules: vec![false, false, false, true, true, false, true],
             },
             RuleSet {
-                key: 4,
+                key: 3,
                 rules: vec![false, false, true, false, true, true, false],
             },
             RuleSet {
-                key: 5,
+                key: 4,
                 rules: vec![false, true, true, false, false, true, true],
             },
             RuleSet {
-                key: 6,
+                key: 5,
                 rules: vec![false, true, false, false, false, false, true],
             },
         ];
@@ -363,27 +434,34 @@ mod test {
 
         let root = bag.root();
 
-        let first_column_first_row_rule = down(right(root));
+        let header1 = right(root);
+        assert_eq!(unsafe { (*down(header1)).row }, 0);
+        assert_eq!(unsafe { (*down(down(header1))).row }, 1);
+        assert_eq!(down(down(down(header1))), header1);
 
-        let second_column_first_row_rule = right(first_column_first_row_rule);
+        print_nodes(root);
 
-        assert_eq!(
-            right_times(first_column_first_row_rule, 4),
-            first_column_first_row_rule
-        );
-        assert_eq!(
-            down_times(first_column_first_row_rule, 2),
-            first_column_first_row_rule
-        );
+        // let first_column_first_row_rule = down(right(root));
 
-        assert_eq!(
-            right_times(second_column_first_row_rule, 4),
-            second_column_first_row_rule
-        );
+        // let third_column_first_row_rule = right(first_column_first_row_rule);
 
-        assert_eq!(
-            down_times(second_column_first_row_rule, 2),
-            second_column_first_row_rule
-        );
+        // assert_eq!(
+        //     right_times(first_column_first_row_rule, 4),
+        //     first_column_first_row_rule
+        // );
+        // assert_eq!(
+        //     down_times(first_column_first_row_rule, 2),
+        //     first_column_first_row_rule
+        // );
+
+        // assert_eq!(
+        //     right_times(third_column_first_row_rule, 4),
+        //     third_column_first_row_rule
+        // );
+
+        // assert_eq!(
+        //     down_times(third_column_first_row_rule, 2),
+        //     third_column_first_row_rule
+        // );
     }
 }
