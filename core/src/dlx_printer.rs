@@ -1,17 +1,17 @@
 use std::io::{Write, stdout};
 
-use crate::sudoku_dlx::{Node, down, right};
+use crate::sudoku_dlx::{Node, down, left, right, up};
 
 pub fn print_nodes(root: *mut Node) {
     unsafe {
         print!("<-[R.]->");
-        stdout().flush();
+        stdout().flush().unwrap();
         let mut current = right(root);
 
         let mut i = 1;
         loop {
             print!("<-[H{}]->", i);
-            stdout().flush();
+            stdout().flush().unwrap();
             i += 1;
 
             current = right(current);
@@ -24,8 +24,8 @@ pub fn print_nodes(root: *mut Node) {
         let mut row = 0;
         loop {
             // root size
-            print!("        ");
-            stdout().flush();
+            print!("  [{}]   ", row);
+            stdout().flush().unwrap();
 
             let mut current_header = right(root);
 
@@ -36,14 +36,18 @@ pub fn print_nodes(root: *mut Node) {
                 loop {
                     if current_node == current_header {
                         print!("        ");
-                        stdout().flush();
+                        stdout().flush().unwrap();
                         break;
                     }
 
                     let current_row = (*current_node).row;
                     if row == current_row {
-                        print!("<-[N{}]->", row);
-                        stdout().flush();
+                        print!(
+                            "<{}[N.]{}>",
+                            find_header_index(left(current_node)),
+                            find_header_index(right(current_node))
+                        );
+                        stdout().flush().unwrap();
                         // maybe there is any after row, this is to have simpler code even though it may be slower
                         is_there_any_after_row = true;
                         break;
@@ -66,5 +70,29 @@ pub fn print_nodes(root: *mut Node) {
                 break;
             }
         }
+    }
+}
+
+fn find_header_index(node: *mut Node) -> usize {
+    unsafe {
+        let mut current = node;
+        loop {
+            if (*current).header.is_some() {
+                break;
+            }
+            current = up(current);
+        }
+
+        let mut index = 0;
+        loop {
+            if (*current).is_root {
+                break;
+            }
+
+            index += 1;
+            current = left(current);
+        }
+
+        index
     }
 }
