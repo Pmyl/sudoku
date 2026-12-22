@@ -1,7 +1,7 @@
 use std::num::NonZero;
 
 use crate::{
-    exact_cover_matrix::{SudokuRuleSet, exact_cover_matrix},
+    exact_cover_matrix::{RuleSet, SudokuRuleSet, exact_cover_matrix},
     sudoku::Sudoku,
 };
 
@@ -57,8 +57,62 @@ impl Nodes {
         (*last).down = last;
         last
     }
+
+    pub fn root(&mut self) -> *mut Node {
+        &mut self.bag[0]
+    }
 }
 
+fn doubled_linked_list(matrix: &Vec<RuleSet>) -> Nodes {
+    // this is to build the vec with a specified allocation to avoid reallocation.
+    let mut node_count = 0;
+    // root
+    node_count += 1;
+    // headers (i.e. one per column)
+    node_count += matrix[0].rules.len();
+    // all the ones
+    node_count += matrix
+        .iter()
+        .flat_map(|r| r.rules.iter().filter(|rule| **rule).collect::<Vec<_>>())
+        .count();
+
+    let mut nodes_bag = Nodes::new(node_count);
+
+    let root = nodes_bag.push(Node {
+        is_root: true,
+        ..Default::default()
+    });
+
+    let mut last = root;
+
+    // create all headers
+    for _ in 0..matrix[0].rules.len() {
+        let header = nodes_bag.push(Node {
+            header: Some(HeaderData { ones_count: 0 }),
+            ..Default::default()
+        });
+
+        link_left(header, last);
+        last = header;
+    }
+
+    last = right(root);
+    for (row_i, row) in matrix.iter().enumerate() {
+        let first_column_rule = row.rules[0];
+
+        if first_column_rule {
+            let node = nodes_bag.push(Node {
+                row: row_i,
+                ..Default::default()
+            });
+
+            link_up(node, last);
+            last = node;
+        }
+    }
+
+    nodes_bag
+}
 impl SudokuDlx {
     pub fn new(cells: [Option<NonZero<u8>>; 81]) -> SudokuDlx {
         let mut matrix = exact_cover_matrix();
@@ -77,52 +131,16 @@ impl SudokuDlx {
             });
         }
 
-        // this is to build the vec with a specified allocation to avoid reallocation.
-        let mut node_count = 0;
-        // root
-        node_count += 1;
-        // headers (i.e. one per column)
-        node_count += matrix[0].rules.len();
-        // all the ones
-        node_count += matrix
+        let rule_set_matrix: Vec<RuleSet> = matrix
             .iter()
-            .flat_map(|r| r.rules.iter().filter(|rule| **rule).collect::<Vec<_>>())
-            .count();
+            .enumerate()
+            .map(|(i, r)| RuleSet {
+                key: i,
+                rules: r.rules.clone(),
+            })
+            .collect();
 
-        let mut nodes_bag = Nodes::new(node_count);
-
-        let root = nodes_bag.push(Node {
-            is_root: true,
-            ..Default::default()
-        });
-
-        let mut last = root;
-
-        // create all headers
-        for _ in 0..matrix[0].rules.len() {
-            let header = nodes_bag.push(Node {
-                header: Some(HeaderData { ones_count: 0 }),
-                ..Default::default()
-            });
-
-            link_left(header, last);
-            last = header;
-        }
-
-        last = right(root);
-        for (row_i, row) in matrix.iter().enumerate() {
-            let first_column_rule = row.rules[0];
-
-            if first_column_rule {
-                let node = nodes_bag.push(Node {
-                    row: row_i,
-                    ..Default::default()
-                });
-
-                link_up(node, last);
-                last = node;
-            }
-        }
+        let nodes_bag = doubled_linked_list(&rule_set_matrix);
 
         // TODO: build the circular doubly linked list while saving the nodes in the nodes_bag
 
@@ -273,5 +291,39 @@ mod test {
 
         assert_eq!(left(root), header1);
         assert_eq!(right(root), header1);
+    }
+
+    #[test]
+    fn test_columns_links() {
+        let data = vec![
+            RuleSet {
+                key: 1,
+                rules: vec![true, false, true, true, false, false, true],
+            },
+            RuleSet {
+                key: 2,
+                rules: vec![true, false, false, true, false, false, false],
+            },
+            RuleSet {
+                key: 3,
+                rules: vec![false, false, false, true, true, false, true],
+            },
+            RuleSet {
+                key: 4,
+                rules: vec![false, false, true, false, true, true, false],
+            },
+            RuleSet {
+                key: 5,
+                rules: vec![false, true, true, false, false, true, true],
+            },
+            RuleSet {
+                key: 6,
+                rules: vec![false, true, false, false, false, false, true],
+            },
+        ];
+
+        let mut bag = doubled_linked_list(&data);
+
+        let root = bag.root();
     }
 }
