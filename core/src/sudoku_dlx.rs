@@ -52,6 +52,7 @@ impl SudokuDlx {
             });
         }
 
+        // this is to build the vec with a specified allocation to avoid reallocation.
         let mut node_count = 0;
         // root
         node_count += 1;
