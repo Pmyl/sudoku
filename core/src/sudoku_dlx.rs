@@ -51,8 +51,10 @@ impl Nodes {
 
     pub fn push(&mut self, node: Node) -> *mut Node {
         let last = self.bag.push_within_capacity(node).unwrap();
-        link_left(last, last);
-        link_up(last, last);
+        (*last).left = last;
+        (*last).right = last;
+        (*last).up = last;
+        (*last).down = last;
         last
     }
 }
@@ -89,10 +91,38 @@ impl SudokuDlx {
 
         let mut nodes_bag = Nodes::new(node_count);
 
-        let added = nodes_bag.push(Node {
+        let root = nodes_bag.push(Node {
             is_root: true,
             ..Default::default()
         });
+
+        let mut last = root;
+
+        // create all headers
+        for _ in 0..matrix[0].rules.len() {
+            let header = nodes_bag.push(Node {
+                header: Some(HeaderData { ones_count: 0 }),
+                ..Default::default()
+            });
+
+            link_left(header, last);
+            last = header;
+        }
+
+        last = right(root);
+        for (row_i, row) in matrix.iter().enumerate() {
+            let first_column_rule = row.rules[0];
+
+            if first_column_rule {
+                let node = nodes_bag.push(Node {
+                    row: row_i,
+                    ..Default::default()
+                });
+
+                link_up(node, last);
+                last = node;
+            }
+        }
 
         // TODO: build the circular doubly linked list while saving the nodes in the nodes_bag
 
@@ -163,6 +193,8 @@ impl Sudoku for SudokuDlx {
 
 fn link_right(node1: *mut Node, node2: *mut Node) {
     unsafe {
+        (*node2).right = (*node1).right;
+        (*(*node1).right).left = node2;
         (*node1).right = node2;
         (*node2).left = node1;
     }
@@ -174,6 +206,8 @@ fn link_left(node1: *mut Node, node2: *mut Node) {
 
 fn link_up(node1: *mut Node, node2: *mut Node) {
     unsafe {
+        (*node2).up = (*node1).up;
+        (*(*node1).up).down = node2;
         (*node1).up = node2;
         (*node2).down = node1;
     }
@@ -215,27 +249,17 @@ mod test {
 
     #[test]
     fn test_creation() {
-        let mut stuff = Vec::with_capacity(2);
-        add_self_circular_node(
-            &mut stuff,
-            Node {
-                is_root: true,
-                ..Default::default()
-            },
-        );
-        add_self_circular_node(
-            &mut stuff,
-            Node {
-                header: Some(HeaderData { ones_count: 0 }),
-                ..Default::default()
-            },
-        );
-
-        let root = &mut stuff[0] as *mut Node;
-        let header1 = &mut stuff[1] as *mut Node;
+        let mut stuff = Nodes::new(2);
+        let root = stuff.push(Node {
+            is_root: true,
+            ..Default::default()
+        });
+        let header1 = stuff.push(Node {
+            header: Some(HeaderData { ones_count: 0 }),
+            ..Default::default()
+        });
 
         link_right(root, header1);
-        link_right(header1, root);
 
         assert_eq!(left(root), header1);
         assert_eq!(right(root), header1);
