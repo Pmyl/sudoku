@@ -96,23 +96,30 @@ fn doubled_linked_list(matrix: &Vec<RuleSet>) -> Nodes {
         last = header;
     }
 
-    last = right(root);
-    for (row_i, row) in matrix.iter().enumerate() {
-        let first_column_rule = row.rules[0];
+    // create all columns
+    let number_of_columns = matrix[0].rules.len();
 
-        if first_column_rule {
-            let node = nodes_bag.push(Node {
-                row: row_i,
-                ..Default::default()
-            });
+    for col_i in 0..number_of_columns {
+        // move to the top root level when restarting the column
+        last = right_times(root, col_i + 1);
+        for (row_i, row) in matrix.iter().enumerate() {
+            let first_column_rule = row.rules[0];
 
-            link_up(node, last);
-            last = node;
+            if first_column_rule {
+                let node = nodes_bag.push(Node {
+                    row: row_i,
+                    ..Default::default()
+                });
+
+                link_up(node, last);
+                last = node;
+            }
         }
     }
 
     nodes_bag
 }
+
 impl SudokuDlx {
     pub fn new(cells: [Option<NonZero<u8>>; 81]) -> SudokuDlx {
         let mut matrix = exact_cover_matrix();
@@ -243,6 +250,36 @@ fn right(node: *mut Node) -> *mut Node {
     unsafe { (*node).right }
 }
 
+fn right_times(node: *mut Node, times: usize) -> *mut Node {
+    let mut last = node;
+    for _ in 0..times {
+        unsafe {
+            last = (*last).right;
+        }
+    }
+
+    last
+}
+
+fn down_times(node: *mut Node, times: usize) -> *mut Node {
+    let mut last = node;
+    for _ in 0..times {
+        unsafe {
+            last = (*last).down;
+        }
+    }
+
+    last
+}
+
+fn down(node: *mut Node) -> *mut Node {
+    unsafe { (*node).down }
+}
+
+fn up(node: *mut Node) -> *mut Node {
+    unsafe { (*node).up }
+}
+
 fn remove_node(node: *mut Node) {
     unsafe {
         (*(*node).left).right = (*node).left;
@@ -325,5 +362,28 @@ mod test {
         let mut bag = doubled_linked_list(&data);
 
         let root = bag.root();
+
+        let first_column_first_row_rule = down(right(root));
+
+        let second_column_first_row_rule = right(first_column_first_row_rule);
+
+        assert_eq!(
+            right_times(first_column_first_row_rule, 4),
+            first_column_first_row_rule
+        );
+        assert_eq!(
+            down_times(first_column_first_row_rule, 2),
+            first_column_first_row_rule
+        );
+
+        assert_eq!(
+            right_times(second_column_first_row_rule, 4),
+            second_column_first_row_rule
+        );
+
+        assert_eq!(
+            down_times(second_column_first_row_rule, 2),
+            second_column_first_row_rule
+        );
     }
 }
