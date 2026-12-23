@@ -1,4 +1,4 @@
-use std::num::NonZero;
+use std::{num::NonZero, ptr};
 
 use crate::{
     exact_cover_matrix::{RuleSet, SudokuRuleSet, exact_cover_matrix},
@@ -96,23 +96,24 @@ fn doubled_linked_list(matrix: &Vec<RuleSet>) -> Nodes {
         last = header;
     }
 
-    // create all columns
-    let number_of_columns = matrix[0].rules.len();
-
-    for col_i in 0..number_of_columns {
-        // move to the top root level when restarting the column
-        last = right_times(root, col_i + 1);
-        for row in matrix.iter() {
-            let first_column_rule = row.rules[col_i];
-
-            if first_column_rule {
+    // create all rules connection
+    for row in matrix {
+        let mut last_left_rule: *mut Node = ptr::null_mut();
+        for (col_i, rule) in row.rules.iter().enumerate() {
+            if *rule {
                 let node = nodes_bag.push(Node {
                     row: row.key,
                     ..Default::default()
                 });
 
-                link_down(last, node);
-                last = node;
+                if !last_left_rule.is_null() {
+                    link_right(last_left_rule, node);
+                }
+
+                last_left_rule = node;
+
+                let top = up(right_times(root, col_i + 1));
+                link_down(top, node);
             }
         }
     }
