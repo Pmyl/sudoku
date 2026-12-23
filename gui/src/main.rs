@@ -253,15 +253,15 @@ impl Game {
         let rows = self.run_all_results.iter().map(|r| {
             let array =
                 r.1.get(&SudokuAlgorithm::Array)
-                    .map_or(0.0, |f| f.as_secs_f32());
+                    .map_or(f32::NAN, |f| f.as_secs_f32());
 
             let xnaive =
                 r.1.get(&SudokuAlgorithm::XNaive)
-                    .map_or(0.0, |f| f.as_secs_f32());
+                    .map_or(f32::NAN, |f| f.as_secs_f32());
 
             let dlx =
                 r.1.get(&SudokuAlgorithm::Dlx)
-                    .map_or(0.0, |f| f.as_secs_f32());
+                    .map_or(f32::NAN, |f| f.as_secs_f32());
 
             return Row {
                 example: r.0.to_string(),
@@ -466,12 +466,13 @@ impl Game {
 
         std::thread::spawn(move || {
             for (name, value, algorithm) in jobs {
-                let timer = Instant::now();
-                match algorithm {
-                    SudokuAlgorithm::Array => SudokuArray::new(value).solve(),
-                    SudokuAlgorithm::Dlx => SudokuDlx::new(value).solve(),
-                    SudokuAlgorithm::XNaive => SudokuXNaive::new(value).solve(),
+                let mut sudoku: Box<dyn Sudoku> = match algorithm {
+                    SudokuAlgorithm::Array => Box::new(SudokuArray::new(value)),
+                    SudokuAlgorithm::Dlx => Box::new(SudokuDlx::new(value)),
+                    SudokuAlgorithm::XNaive => Box::new(SudokuXNaive::new(value)),
                 };
+                let timer = Instant::now();
+                sudoku.solve();
                 let elapsed = timer.elapsed();
 
                 if sender.unbounded_send((name, algorithm, elapsed)).is_err() {
