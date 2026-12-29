@@ -1,7 +1,7 @@
 use std::{num::NonZero, ptr};
 
 use crate::{
-    exact_cover_matrix::{RuleSet, SudokuRuleSet, exact_cover_matrix},
+    exact_cover_matrix::{RuleSet, SudokuRuleSet, SudokuRuleSetKey, exact_cover_matrix},
     sudoku::Sudoku,
 };
 
@@ -18,6 +18,8 @@ use crate::{
 pub struct SudokuDlx {
     full_matrix: Vec<SudokuRuleSet>,
     nodes_bag: Nodes,
+    solution: Option<Vec<SudokuRuleSetKey>>,
+    cells: [Option<NonZero<u8>>; 81],
 }
 
 #[derive(Default, Debug)]
@@ -139,7 +141,22 @@ impl SudokuDlx {
             });
         }
 
-        let rule_set_matrix: Vec<RuleSet> = matrix
+        let mut dlx = SudokuDlx {
+            full_matrix: matrix,
+            nodes_bag: Nodes::new(0),
+            cells,
+            solution: None,
+        };
+
+        dlx.reset();
+        dlx
+    }
+}
+
+impl Sudoku for SudokuDlx {
+    fn reset(&mut self) {
+        let rule_set_matrix: Vec<RuleSet> = self
+            .full_matrix
             .iter()
             .enumerate()
             .map(|(i, r)| RuleSet {
@@ -148,66 +165,71 @@ impl SudokuDlx {
             })
             .collect();
 
-        let nodes_bag = doubled_linked_list(&rule_set_matrix);
-
-        SudokuDlx {
-            full_matrix: matrix,
-            nodes_bag,
-        }
-    }
-}
-
-impl Sudoku for SudokuDlx {
-    fn reset(&mut self) {
-        todo!()
+        self.nodes_bag = doubled_linked_list(&rule_set_matrix);
     }
 
     fn index(&self) -> Option<usize> {
-        todo!()
+        None
     }
 
     fn clues_count(&self) -> usize {
-        todo!()
+        0
     }
 
     fn is_complete_and_valid(&self) -> bool {
-        todo!()
+        self.solution.is_some()
     }
 
-    fn cell(&self, _x: usize, _y: usize) -> &Option<NonZero<u8>> {
-        &None
+    fn cell(&self, x: usize, y: usize) -> &Option<NonZero<u8>> {
+        &self.cells[x + y * 9]
     }
 
     fn step_count(&self) -> usize {
-        todo!()
+        0
     }
 
     fn is_valid(&self) -> bool {
-        todo!()
+        self.solution.is_some()
     }
 
     fn backtracking_count(&self) -> usize {
-        todo!()
+        0
     }
 
     fn invalid_attempts(&self) -> usize {
-        todo!()
+        0
     }
 
     fn visited_cells_heatmap(&self) -> &[usize; 81] {
-        todo!()
+        &[0; 81]
     }
 
     fn invalid_attempts_heatmap(&self) -> &[usize; 81] {
-        todo!()
+        &[0; 81]
     }
 
     fn backtracked_heatmap(&self) -> &[usize; 81] {
-        todo!()
+        &[0; 81]
     }
 
     fn solve(&mut self) -> Option<()> {
-        todo!()
+        match solve(self.nodes_bag.root()) {
+            Some(v) => {
+                self.solution = Some(
+                    v.into_iter()
+                        .map(|i| self.full_matrix[i].key.clone())
+                        .collect(),
+                );
+
+                for key in self.solution.as_ref().unwrap() {
+                    self.cells[(key.col - 1) as usize + (key.row - 1) as usize * 9] =
+                        Some(NonZero::new(key.value.get()).unwrap());
+                }
+
+                Some(())
+            }
+            None => None,
+        }
     }
 
     fn next(&mut self) -> Option<bool> {
@@ -384,10 +406,10 @@ pub fn up(node: *mut Node) -> *mut Node {
 
 fn remove_node(node: *mut Node) -> *mut Node {
     unsafe {
-        (*(*node).left).right = (*node).left;
-        (*(*node).right).left = (*node).right;
-        (*(*node).up).down = (*node).up;
-        (*(*node).down).up = (*node).down;
+        (*(*node).left).right = (*node).right;
+        (*(*node).right).left = (*node).left;
+        (*(*node).up).down = (*node).down;
+        (*(*node).down).up = (*node).up;
     }
 
     node

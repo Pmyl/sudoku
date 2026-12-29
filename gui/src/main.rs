@@ -155,6 +155,7 @@ impl Game {
             sudoku_algorithm_options: combo_box::State::new(vec![
                 SudokuAlgorithm::Array,
                 SudokuAlgorithm::XNaive,
+                SudokuAlgorithm::Dlx,
             ]),
             run_all_results: HashMap::new(),
             run_all_results_running: false,
@@ -454,8 +455,12 @@ impl Game {
         let jobs = sudokus
             .into_iter()
             .flat_map(|option: SudokuExample| {
-                [SudokuAlgorithm::XNaive, SudokuAlgorithm::Array]
-                    .map(move |algorithm| (option.name.clone(), option.value, algorithm))
+                [
+                    SudokuAlgorithm::XNaive,
+                    SudokuAlgorithm::Array,
+                    SudokuAlgorithm::Dlx,
+                ]
+                .map(move |algorithm| (option.name.clone(), option.value, algorithm))
             })
             .collect::<Vec<_>>();
 
