@@ -35,6 +35,7 @@ pub struct Node {
 
 #[derive(Debug)]
 pub struct HeaderData {
+    pub column: usize,
     // ones_count: usize,
 }
 
@@ -88,9 +89,9 @@ fn doubled_linked_list(matrix: &Vec<RuleSet>) -> Nodes {
     let mut last = root;
 
     // create all headers
-    for _ in 0..matrix[0].rules.len() {
+    for column in 0..matrix[0].rules.len() {
         let header = nodes_bag.push(Node {
-            header: Some(HeaderData {}),
+            header: Some(HeaderData { column }),
             ..Default::default()
         });
 
@@ -267,9 +268,11 @@ fn solve(root: *mut Node) -> Option<Vec<usize>> {
     }
 
     let chosen_column = column_with_less_ones(root);
+    // println!("Chosen column {:?}", unsafe { &(*chosen_column).header });
     let mut first_node_of_row = down(chosen_column);
     while !is_header(first_node_of_row) {
         let chosen_row = first_node_of_row.row();
+        // println!("Chosen row {}", chosen_row);
         let mut node = first_node_of_row;
 
         let mut headers: Vec<*mut Node> = vec![];
@@ -301,10 +304,14 @@ fn solve(root: *mut Node) -> Option<Vec<usize>> {
             removed_nodes.push(remove_node(header));
         }
 
+        // println!(">> Deep solve");
         if let Some(mut partial_solution) = solve(root) {
+            // println!("!! Found solution");
             partial_solution.push(chosen_row);
             return Some(partial_solution);
         }
+
+        // println!("<< Back track");
 
         for removed_node in removed_nodes.into_iter().rev() {
             restore_node(removed_node);
@@ -314,6 +321,40 @@ fn solve(root: *mut Node) -> Option<Vec<usize>> {
     }
 
     None
+}
+
+fn remove_ones(row_node: *mut Node) -> Vec<*mut Node> {
+    let mut headers: Vec<*mut Node> = vec![];
+    let mut node = row_node;
+    loop {
+        headers.push(header_of(node));
+        node = right(node);
+        if row_node == node {
+            break;
+        }
+    }
+
+    let mut removed_nodes = vec![];
+    // loop all columns with 1 in the chosen row
+    for header in headers {
+        // loop all rows
+        let mut first_node = down(header);
+
+        while !is_header(first_node) {
+            // loop all cells of the row
+            let mut node = right(first_node);
+            while node != first_node {
+                removed_nodes.push(remove_node(node));
+                node = right(first_node);
+            }
+
+            first_node = down(first_node);
+        }
+
+        removed_nodes.push(remove_node(header));
+    }
+
+    removed_nodes
 }
 
 trait WithRow {
@@ -330,7 +371,7 @@ fn is_header(node: *mut Node) -> bool {
     unsafe { (*node).header.is_some() }
 }
 
-fn header_of(node: *mut Node) -> *mut Node {
+pub fn header_of(node: *mut Node) -> *mut Node {
     unsafe {
         if (*node).header.is_some() {
             node
@@ -448,7 +489,7 @@ fn restore_node(node: *mut Node) {
 
 #[cfg(test)]
 mod test {
-    use data::ToNonZero;
+    use data::{SUDOKU_EXAMPLE_1, ToNonZero};
 
     use crate::dlx_printer::print_nodes;
 
@@ -462,7 +503,7 @@ mod test {
             ..Default::default()
         });
         let header1 = stuff.push(Node {
-            header: Some(HeaderData {}),
+            header: Some(HeaderData { column: 0 }),
             ..Default::default()
         });
 
@@ -572,6 +613,25 @@ mod test {
             assert_eq!((*s).row, 4);
         }
 
+        println!("\n== ORIGINAL ==");
+        print_nodes(root);
+
+        println!("\n== REMOVED ONE ==");
+        let removed = remove_node(right(down(right(root))));
+        print_nodes(root);
+
+        println!("\n== RESTORED ONE ==");
+        restore_node(removed);
+        print_nodes(root);
+
+        println!("\n== REMOVE FIRST COLUMN FIRST ROW ==");
+        let removed = remove_ones(down(right(root)));
+        print_nodes(root);
+
+        println!("\n== RESTORE FIRST COLUMN FIRST ROW ==");
+        for rem in removed.into_iter().rev() {
+            restore_node(rem);
+        }
         print_nodes(root);
 
         let solution = solve(root);
@@ -582,5 +642,10 @@ mod test {
     fn try_one_sudoku() {
         let mut dlx = SudokuDlx::new(data::SUDOKU_EXAMPLE_1.to_non_zero());
         let result = dlx.solve();
+    }
+
+    #[test]
+    fn test_sudoku_dlx() {
+        SudokuDlx::new(SUDOKU_EXAMPLE_1.to_non_zero()).solve();
     }
 }

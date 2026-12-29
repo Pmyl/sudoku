@@ -1,6 +1,6 @@
 use std::io::{Write, stdout};
 
-use crate::sudoku_dlx::{Node, down, left, right, up};
+use crate::sudoku_dlx::{Node, down, header_of, left, right};
 
 pub fn print_nodes(root: *mut Node) {
     unsafe {
@@ -8,11 +8,9 @@ pub fn print_nodes(root: *mut Node) {
         stdout().flush().unwrap();
         let mut current = right(root);
 
-        let mut i = 1;
         loop {
-            print!("<-[H{}]->", i);
+            print!("<-[H{}]->", (*current).header.as_ref().unwrap().column);
             stdout().flush().unwrap();
-            i += 1;
 
             current = right(current);
             if current == root {
@@ -74,25 +72,5 @@ pub fn print_nodes(root: *mut Node) {
 }
 
 fn find_header_index(node: *mut Node) -> usize {
-    unsafe {
-        let mut current = node;
-        loop {
-            if (*current).header.is_some() {
-                break;
-            }
-            current = up(current);
-        }
-
-        let mut index = 0;
-        loop {
-            if (*current).is_root {
-                break;
-            }
-
-            index += 1;
-            current = left(current);
-        }
-
-        index
-    }
+    unsafe { (*header_of(node)).header.as_ref().unwrap().column }
 }
