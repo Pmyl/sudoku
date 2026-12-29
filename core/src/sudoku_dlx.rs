@@ -33,7 +33,7 @@ pub struct Node {
 
 #[derive(Debug)]
 pub struct HeaderData {
-    ones_count: usize,
+    // ones_count: usize,
 }
 
 // This only holds all the nodes to ensure that they don't get deallocated
@@ -51,10 +51,10 @@ impl Nodes {
 
     pub fn push(&mut self, node: Node) -> *mut Node {
         let last = self.bag.push_within_capacity(node).unwrap();
-        (*last).left = last;
-        (*last).right = last;
-        (*last).up = last;
-        (*last).down = last;
+        last.left = last;
+        last.right = last;
+        last.up = last;
+        last.down = last;
         last
     }
 
@@ -88,7 +88,7 @@ fn doubled_linked_list(matrix: &Vec<RuleSet>) -> Nodes {
     // create all headers
     for _ in 0..matrix[0].rules.len() {
         let header = nodes_bag.push(Node {
-            header: Some(HeaderData { ones_count: 0 }),
+            header: Some(HeaderData {}),
             ..Default::default()
         });
 
@@ -149,8 +149,6 @@ impl SudokuDlx {
             .collect();
 
         let nodes_bag = doubled_linked_list(&rule_set_matrix);
-
-        // TODO: build the circular doubly linked list while saving the nodes in the nodes_bag
 
         SudokuDlx {
             full_matrix: matrix,
@@ -214,6 +212,87 @@ impl Sudoku for SudokuDlx {
 
     fn next(&mut self) -> Option<bool> {
         todo!()
+    }
+}
+
+fn solve(root: *mut Node) -> Option<Vec<usize>> {
+    if right(root) == root {
+        // NO COLUMNS, VALID SOLUTION
+        // RETURN SOME
+        return Some(vec![]);
+    }
+
+    let chosen_column = right(root);
+    let mut first_node_of_row = down(chosen_column);
+    while !is_header(first_node_of_row) {
+        let chosen_row = first_node_of_row.row();
+        let mut node = first_node_of_row;
+
+        let mut headers: Vec<*mut Node> = vec![];
+        loop {
+            headers.push(header_of(node));
+            node = right(node);
+            if first_node_of_row == node {
+                break;
+            }
+        }
+
+        let mut removed_nodes = vec![];
+        // loop all columns with 1 in the chosen row
+        for header in headers {
+            // loop all rows
+            let mut first_node = down(header);
+
+            while !is_header(first_node) {
+                // loop all cells of the row
+                let mut node = right(first_node);
+                while node != first_node {
+                    removed_nodes.push(remove_node(node));
+                    node = right(first_node);
+                }
+
+                first_node = down(first_node);
+            }
+
+            removed_nodes.push(remove_node(header));
+        }
+
+        if let Some(mut partial_solution) = solve(root) {
+            partial_solution.push(chosen_row);
+            return Some(partial_solution);
+        }
+
+        for removed_node in removed_nodes.into_iter().rev() {
+            restore_node(removed_node);
+        }
+
+        first_node_of_row = down(first_node_of_row);
+    }
+
+    None
+}
+
+trait WithRow {
+    fn row(self) -> usize;
+}
+
+impl WithRow for *mut Node {
+    fn row(self) -> usize {
+        unsafe { (*self).row }
+    }
+}
+
+fn is_header(node: *mut Node) -> bool {
+    unsafe { (*node).header.is_some() }
+}
+
+fn header_of(node: *mut Node) -> *mut Node {
+    unsafe {
+        if (*node).header.is_some() {
+            node
+        } else {
+            header_of(up(node))
+        }
     }
 }
 
@@ -303,13 +382,15 @@ pub fn up(node: *mut Node) -> *mut Node {
     unsafe { (*node).up }
 }
 
-fn remove_node(node: *mut Node) {
+fn remove_node(node: *mut Node) -> *mut Node {
     unsafe {
         (*(*node).left).right = (*node).left;
         (*(*node).right).left = (*node).right;
         (*(*node).up).down = (*node).up;
         (*(*node).down).up = (*node).down;
     }
+
+    node
 }
 
 fn restore_node(node: *mut Node) {
@@ -335,7 +416,7 @@ mod test {
             ..Default::default()
         });
         let header1 = stuff.push(Node {
-            header: Some(HeaderData { ones_count: 0 }),
+            header: Some(HeaderData {}),
             ..Default::default()
         });
 
@@ -446,5 +527,8 @@ mod test {
         }
 
         print_nodes(root);
+
+        let solution = solve(root);
+        println!("{:?}", solution);
     }
 }

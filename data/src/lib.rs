@@ -64,10 +64,7 @@ pub fn norwig2() -> Vec<[Option<NonZero<u8>>; 81]> {
 }
 
 fn non_zero(value: u8) -> NonZero<u8> {
-    match NonZero::new(value) {
-        Some(v) => v,
-        None => unreachable!(),
-    }
+    value.try_into().unwrap()
 }
 
 fn norvig_sudoku_reader_puzzles(puzzles: &str, empty_char: char) -> Vec<[Option<NonZero<u8>>; 81]> {
