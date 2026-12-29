@@ -247,18 +247,19 @@ fn column_with_less_ones(root: *mut Node) -> *mut Node {
         let mut current_count = 0;
         let initial_node = down(column);
         let mut node = initial_node;
-        while node != initial_node {
+        while node != column {
             current_count += 1;
             node = down(node);
         }
 
-        if current_count <= count {
+        if current_count < count {
             count = current_count;
             column_with_less_values = column;
         }
 
         column = right(column);
     }
+    // println!("== FOUND LEAST NODES {}", count);
     column_with_less_values
 }
 
