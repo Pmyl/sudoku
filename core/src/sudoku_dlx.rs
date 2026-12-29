@@ -237,14 +237,36 @@ impl Sudoku for SudokuDlx {
     }
 }
 
+fn column_with_less_ones(root: *mut Node) -> *mut Node {
+    let mut column = right(root);
+    let mut column_with_less_values = column;
+    let mut count = usize::MAX;
+
+    while column != root {
+        let mut current_count = 0;
+        let initial_node = down(column);
+        let mut node = initial_node;
+        while node != initial_node {
+            current_count += 1;
+            node = down(node);
+        }
+
+        if current_count <= count {
+            count = current_count;
+            column_with_less_values = column;
+        }
+
+        column = right(column);
+    }
+    column_with_less_values
+}
+
 fn solve(root: *mut Node) -> Option<Vec<usize>> {
     if right(root) == root {
-        // NO COLUMNS, VALID SOLUTION
-        // RETURN SOME
         return Some(vec![]);
     }
 
-    let chosen_column = right(root);
+    let chosen_column = column_with_less_ones(root);
     let mut first_node_of_row = down(chosen_column);
     while !is_header(first_node_of_row) {
         let chosen_row = first_node_of_row.row();
@@ -426,6 +448,8 @@ fn restore_node(node: *mut Node) {
 
 #[cfg(test)]
 mod test {
+    use data::ToNonZero;
+
     use crate::dlx_printer::print_nodes;
 
     use super::*;
@@ -552,5 +576,11 @@ mod test {
 
         let solution = solve(root);
         println!("{:?}", solution);
+    }
+
+    #[test]
+    fn try_one_sudoku() {
+        let mut dlx = SudokuDlx::new(data::SUDOKU_EXAMPLE_1.to_non_zero());
+        let result = dlx.solve();
     }
 }
